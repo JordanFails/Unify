@@ -217,13 +217,7 @@ abstract class InteractiveMenu : Menu {
      * Background filler for non-item slots.
      * Controlled by the inherited [fillBackground] property (set in `init`).
      */
-    open fun getBackgroundButton(): Button =
-        Button.placeholder(
-            filledMaterial,
-            NMSHandlerFactory.getHandler()?.getLegacyColorData(LegacyItemColor.GRAY, LegacyColorDataType.BLOCK)
-                ?: LegacyItemColor.GRAY.blockData,
-            " "
-        )
+    open fun getBackgroundButton(): Button = backgroundFiller()
 
     /**
      * Called when a shift-click / deposit cannot place any of [item]

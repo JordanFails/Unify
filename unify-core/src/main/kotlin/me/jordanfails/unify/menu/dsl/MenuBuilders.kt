@@ -180,8 +180,9 @@ class BorderedMenuBuilder(private var title: String) {
     private var updateAfterClick: Boolean = false
     private var hasBorder: Boolean = true
     private var autoPlace: Boolean = true
-    private var borderMaterial: XMaterial = XMaterial.GRAY_STAINED_GLASS_PANE
-    private var fillMaterial: XMaterial = XMaterial.BLACK_STAINED_GLASS_PANE
+    // Null keeps the menu's default, which follows the plugin's UnifyMenus style.
+    private var borderMaterial: XMaterial? = null
+    private var fillMaterial: XMaterial? = null
     private var fillMode: MenuFillMode = MenuFillMode.BORDER
     private val exemptSlots = mutableSetOf<Int>()
     private var onOpen: ((Player) -> Unit)? = null
@@ -345,8 +346,8 @@ class BorderedMenuBuilder(private var title: String) {
                 this.updateAfterClick = self.updateAfterClick
                 this.autoPlaceContentButtons = self.autoPlace
                 this.autoPlaceExceptions = self.exemptSlots.toSet()
-                this.borderMaterial = self.borderMaterial
-                this.fillMaterial = self.fillMaterial
+                self.borderMaterial?.let { this.borderMaterial = it }
+                self.fillMaterial?.let { this.fillMaterial = it }
                 this.fillMode = self.fillMode
             }
 
@@ -412,8 +413,9 @@ class PaginatedMenuBuilder(private var title: String) {
     private var autoUpdate: Boolean = false
     private var updateAfterClick: Boolean = false
     private var hasBorder: Boolean = true
-    private var borderMaterial: XMaterial = XMaterial.BLACK_STAINED_GLASS_PANE
-    private var fillMaterial: XMaterial = XMaterial.BLACK_STAINED_GLASS_PANE
+    // Null keeps the menu's default, which follows the plugin's UnifyMenus style.
+    private var borderMaterial: XMaterial? = null
+    private var fillMaterial: XMaterial? = null
     private var fillMode: MenuFillMode = MenuFillMode.BORDER
     private val exemptSlots = mutableSetOf<Int>()
     private var onOpen: ((Player) -> Unit)? = null
@@ -541,8 +543,8 @@ class PaginatedMenuBuilder(private var title: String) {
                 this.autoUpdate = self.autoUpdate
                 this.updateAfterClick = self.updateAfterClick
                 this.autoPlaceExceptions = self.exemptSlots.toSet()
-                this.borderMaterial = self.borderMaterial
-                this.fillMaterial = self.fillMaterial
+                self.borderMaterial?.let { this.borderMaterial = it }
+                self.fillMaterial?.let { this.fillMaterial = it }
                 this.fillMode = self.fillMode
             }
 

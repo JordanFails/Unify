@@ -7,6 +7,7 @@ import me.jordanfails.unify.acf.ACFCommandController
 import me.jordanfails.unify.bossbar.BossBarHandler
 import me.jordanfails.unify.bossbar.BossBarManager
 import me.jordanfails.unify.menu.Menu
+import me.jordanfails.unify.menu.style.UnifyMenus
 import me.jordanfails.unify.nametag.NametagHandler
 import me.jordanfails.unify.npc.NPCRegistry
 import me.jordanfails.unify.scoreboard.ScoreboardHandler
@@ -153,6 +154,7 @@ object UnifyPlugins : Listener {
         if (plugin === core) return
         val cleanups: List<(Plugin) -> Unit> = listOf(
             Menu::forgetPlugin,
+            UnifyMenus::forgetPlugin,
             NametagHandler::forgetPlugin,
             TabHandler::forgetPlugin,
             ScoreboardHandler::forgetPlugin,

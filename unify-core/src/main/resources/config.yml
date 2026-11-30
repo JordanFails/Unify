@@ -22,6 +22,15 @@ nametags:
   # Supports & colors, {player}, and {viewer}. An empty list keeps a single-line nametag.
   lines: []
 
+menus:
+  # Fonts for menus whose plugin didn't pick one: none or small-caps. Leave empty to keep plain text.
+  # A plugin's own menu style always wins over these.
+  title-font: ""
+  button-name-font: ""
+  lore-font: ""
+  # Small caps are skipped on servers older than this, where clients draw them with an oversized font.
+  small-caps-min-version: "1.16"
+
 scoreboard:
   # Unify has no built-in sidebar; this only paces boards that plugins provide.
   update-interval-ticks: 20

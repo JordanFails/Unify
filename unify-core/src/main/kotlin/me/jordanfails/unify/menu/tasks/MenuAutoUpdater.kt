@@ -20,7 +20,7 @@ object MenuAutoUpdater : Runnable {
                     if (now - button.lastAnimation < button.getAnimationInterval() * 50L) continue
                     button.preAnimationUpdate()
                     button.lastAnimation = now
-                    val item = button.getButtonItem(player)
+                    val item = menu.renderItem(player, button)
                     if (inventory.getItem(slot) != item) inventory.setItem(slot, item)
                 }
             } catch (error: Exception) {

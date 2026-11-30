@@ -1,6 +1,7 @@
 package me.jordanfails.unify.menu.menus.menus
 
 import com.cryptomorin.xseries.XMaterial
+import me.jordanfails.unify.menu.style.MenuStyles
 import me.jordanfails.unify.menu.Button
 import me.jordanfails.unify.menu.Menu
 import me.jordanfails.unify.menu.MenuFillMode
@@ -153,7 +154,10 @@ abstract class BorderedMenu(
      * Material used for the decorative border frame.
      * Override [getPlaceholderButton] when the frame item depends on the viewing player.
      */
-    open var borderMaterial: XMaterial = XMaterial.GRAY_STAINED_GLASS_PANE
+    open var borderMaterial: XMaterial
+        get() = borderMaterialOverride ?: MenuStyles.borderMaterial(this) ?: XMaterial.GRAY_STAINED_GLASS_PANE
+        set(value) { borderMaterialOverride = value }
+    private var borderMaterialOverride: XMaterial? = null
 
     /** Display name of the border filler item. Blank by default. */
     open var borderName: String = " "
@@ -168,7 +172,10 @@ abstract class BorderedMenu(
      * Material used to fill leftover **inner** slots when [fillMode] fills the inner region.
      * Kept separate from [borderMaterial] so a frame and a background can differ.
      */
-    open var fillMaterial: XMaterial = XMaterial.BLACK_STAINED_GLASS_PANE
+    open var fillMaterial: XMaterial
+        get() = fillMaterialOverride ?: MenuStyles.fillMaterial(this) ?: XMaterial.BLACK_STAINED_GLASS_PANE
+        set(value) { fillMaterialOverride = value }
+    private var fillMaterialOverride: XMaterial? = null
 
     /** Display name of the inner filler item. Blank by default. */
     open var fillName: String = " "

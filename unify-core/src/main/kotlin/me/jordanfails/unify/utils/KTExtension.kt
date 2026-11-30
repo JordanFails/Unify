@@ -24,6 +24,22 @@ fun String.toTitleCase(): String {
         }
 }
 
+fun String.fixPluralWithoutOriginal(): String {
+    return if(this.endsWith("s")) {
+        "'"
+    }else {
+        "'s"
+    }
+}
+
+fun String.fixPlural(): String {
+    return if(this.endsWith("s")) {
+        "${this}'"
+    }else {
+        "${this}'s"
+    }
+}
+
 fun XMaterial.get(): Material {
     return XSupport.resolve(this)
 }

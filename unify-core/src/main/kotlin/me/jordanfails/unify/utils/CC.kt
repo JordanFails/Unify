@@ -272,16 +272,11 @@ object CC {
      * Translates color codes including custom hex (#RRGGBB) and MiniMessage tags.
      */
     fun translate(input: String): String {
-        // Parse MiniMessage first, then serialize to section-colored legacy text for NMS compatibility.
-        //
-        // Only text carrying something MiniMessage would actually recognise takes
-        // that route. Any `<...>` used to be enough, which meant an ordinary line
-        // like "<Developer> Bob #FF5A09hello" was parsed as MiniMessage — where
-        // "<Developer>" is not a tag and a bare "#FF5A09" is not a colour — and
-        // came out with the hex sitting in the message as text.
-        if (MINI_MESSAGE_TAG.matcher(input).find()) {
+        if ('<' in input && '>' in input) {
             try {
-                return legacySerializer.serialize(miniMessage.deserialize(hexToMiniTags(input)))
+                if (miniMessage.stripTags(input) != input) {
+                    return legacySerializer.serialize(miniMessage.deserialize(legacyToMiniMessage(input)))
+                }
             } catch (_: Exception) {
                 // Invalid MiniMessage input, fall back to legacy translation below.
             }
@@ -302,25 +297,28 @@ object CC {
         return ChatColor.translateAlternateColorCodes('&', msg)
     }
 
-    /**
-     * A tag MiniMessage would parse: a colour hex, or a lowercase tag name with
-     * optional arguments, opening or closing. Deliberately excludes things like
-     * `<Developer>`, which is a rank prefix rather than markup.
-     */
-    private val MINI_MESSAGE_TAG: Pattern =
-        Pattern.compile("<(?:/\\s*)?(?:#[0-9a-fA-F]{6}|[a-z][a-z0-9_-]*)(?::[^<>]*)?>")
+    private val LEGACY_OR_MINI_TAG = Regex(
+        """<(?:"[^"]*"|'[^']*'|[^'">])*>|[&§]x(?:[&§][0-9a-f]){6}|[&§]?#([0-9a-f]{6})|[&§][0-9a-fk-or]""",
+        RegexOption.IGNORE_CASE
+    )
 
-    /** Bare `#RRGGBB` written outside a tag, as the colour tag MiniMessage wants. */
-    private val BARE_HEX = Regex("(?<![<#0-9a-fA-F])#([0-9a-fA-F]{6})")
-
-    /**
-     * Rewrites loose hex so it survives the MiniMessage route.
-     *
-     * The legacy route below turns `#RRGGBB` into `&x&r&r...`; without this the
-     * same string would keep its colour when written on its own and lose it the
-     * moment anything tag-shaped was pasted next to it.
-     */
-    private fun hexToMiniTags(input: String): String = input.replace(BARE_HEX, "<#$1>")
+    // Keep tag arguments intact, especially hex colors inside gradients and hover text.
+    private fun legacyToMiniMessage(input: String): String = LEGACY_OR_MINI_TAG.replace(input) { match ->
+        val token = match.value
+        when {
+            token.startsWith('<') -> token
+            token.length == 2 -> {
+                val code = token.last().lowercaseChar()
+                val tag = basicMiniTags.entries.first { it.value.last() == code }.key
+                "<$tag>"
+            }
+            token[1].equals('x', ignoreCase = true) -> {
+                val hex = token.drop(2).filter { it != '&' && it != '§' }
+                "<#$hex>"
+            }
+            else -> "<#${token.substringAfter('#')}>"
+        }
+    }
 
     private fun convertBasicMiniTagsToLegacy(input: String): String {
         var output = input

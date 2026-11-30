@@ -24,5 +24,13 @@ object UnifyConfig {
         val lines          = ConfigValue("bossbar.lines", emptyList<String>(), config)
     }
 
+    /** Server-wide fallbacks; a plugin's own UnifyMenus.style always wins. Empty means "not set". */
+    object Menus {
+        val titleFont           = ConfigValue("menus.title-font", "", config)
+        val buttonNameFont      = ConfigValue("menus.button-name-font", "", config)
+        val loreFont            = ConfigValue("menus.lore-font", "", config)
+        val smallCapsMinVersion = ConfigValue("menus.small-caps-min-version", "1.16", config)
+    }
+
     fun reload() = config.reload()
 }

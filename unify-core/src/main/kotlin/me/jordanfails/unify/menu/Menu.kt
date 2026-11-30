@@ -1,6 +1,10 @@
 package me.jordanfails.unify.menu
 
 import me.jordanfails.unify.plugin.owningPlugin
+import me.jordanfails.unify.plugin.callingPlugin
+import me.jordanfails.unify.menu.style.MenuStyle
+import me.jordanfails.unify.menu.style.MenuStyles
+import me.jordanfails.unify.menu.buttons.InteractiveSlotButton
 import me.jordanfails.unify.menu.history.MenuHistory
 import org.bukkit.plugin.Plugin
 import me.jordanfails.unify.module.UnifyModule
@@ -57,7 +61,76 @@ abstract class Menu {
         closed = inventories.isEmpty()
     }
     var fillBackground: Boolean = false
-    var filledMaterial: Material = XSupport.resolve(XMaterial.GRAY_STAINED_GLASS_PANE)
+
+    private var filledMaterialOverride: Material? = null
+
+    /** Background filler material. Unless set here, it comes from the menu's style, then gray glass. */
+    var filledMaterial: Material
+        get() = filledMaterialOverride ?: MenuStyles.fillMaterial(this)?.let(XSupport::resolve) ?: XSupport.resolve(DEFAULT_FILL)
+        set(value) { filledMaterialOverride = value }
+
+    /**
+     * The plugin this menu belongs to, whose [me.jordanfails.unify.menu.style.UnifyMenus.style] it uses.
+     * Menu classes from Unify itself (DSL menus, confirm menus, …) belong to the plugin that created them.
+     */
+    internal val ownerPlugin: Plugin? = owningPlugin(this)
+        .let { if (it is UnifyCore) callingPlugin() ?: it else it }
+
+    /** This menu's own style; anything set here beats the plugin's style. See [MenuStyle]. */
+    val menuStyle: MenuStyle = MenuStyle()
+
+    /** Edits [menuStyle] and returns this menu, e.g. `MyMenu().style { titleFont = MenuFont.NONE }`. */
+    @JvmSynthetic
+    fun style(block: MenuStyle.() -> Unit): Menu = apply { menuStyle.block() }
+
+    /** Java-friendly form of [style]. */
+    fun style(block: java.util.function.Consumer<MenuStyle>): Menu = apply { block.accept(menuStyle) }
+
+    /** The background filler button, keeping the right legacy color for style-provided materials. */
+    protected fun backgroundFiller(): Button {
+        filledMaterialOverride?.let { material ->
+            return Button.placeholder(
+                material,
+                NMSHandlerFactory.getHandler()?.getLegacyColorData(LegacyItemColor.GRAY, LegacyColorDataType.BLOCK)
+                    ?: LegacyItemColor.GRAY.blockData,
+                " "
+            )
+        }
+        return MenuFiller.button(MenuStyles.fillMaterial(this) ?: DEFAULT_FILL)
+    }
+
+    /** [getTitle] with the menu's title font and colors applied, cut to 32 characters on 1.8. */
+    internal fun renderTitle(raw: String): String {
+        var title = ChatColor.translateAlternateColorCodes('&', MenuStyles.titleFont(this).apply(raw))
+        // 1.8 can't handle titles longer than 32 characters
+        if (title.length > 32 && NMSHandlerFactory.getHandler()?.getServerVersion()?.isBelow(ServerVersion.v1_9_R2) != false) {
+            title = title.take(32)
+        }
+        return title
+    }
+
+    /**
+     * [button]'s item with the menu's name and lore fonts applied. Moveable and removable buttons hold real
+     * items, so they're never changed; [Button.preserveName] opts a single button out.
+     */
+    internal fun renderItem(player: Player, button: Button): ItemStack {
+        val item = button.getButtonItem(player)
+        if (button.preserveName || button is InteractiveSlotButton || button.isMoveable() || button.isRemovable() || !item.hasItemMeta()) return item
+        val meta = item.itemMeta ?: return item
+        var changed = false
+        if (meta.hasDisplayName()) {
+            val name = MenuStyles.buttonNameFont(this).apply(meta.displayName)
+            if (name != meta.displayName) { meta.setDisplayName(name); changed = true }
+        }
+        val lore = meta.lore
+        if (!lore.isNullOrEmpty()) {
+            val font = MenuStyles.loreFont(this)
+            val styled = lore.map(font::apply)
+            if (styled != lore) { meta.lore = styled; changed = true }
+        }
+        // The button may hand out the same ItemStack every time, so the original is never modified.
+        return if (changed) item.clone().apply { itemMeta = meta } else item
+    }
 
 
     // Animation manager for this menu
@@ -92,11 +165,7 @@ abstract class Menu {
     }
 
     internal fun createInventory(player: Player): Inventory {
-        var title = ChatColor.translateAlternateColorCodes('&', getTitle(player))
-        // 1.8 can't handle titles longer than 32 characters
-        if (title.length > 32 && NMSHandlerFactory.getHandler()?.getServerVersion()?.isBelow(ServerVersion.v1_9_R2) != false) {
-            title = title.take(32)
-        }
+        val title = renderTitle(getTitle(player))
 
         val invButtons = getButtons(player).toMap()
         buttons.clear()
@@ -114,15 +183,11 @@ abstract class Menu {
         val size = inv.size
         // Fill background if enabled
         if (fillBackground) {
-            val filler = Button.placeholder(
-                filledMaterial,
-                NMSHandlerFactory.getHandler()?.getLegacyColorData(LegacyItemColor.GRAY, LegacyColorDataType.BLOCK)
-                    ?: LegacyItemColor.GRAY.blockData,
-                " "
-            )
+            val filler = backgroundFiller()
+            val item = renderItem(player, filler)
             for (slot in 0 until size) {
                 buttons[slot] = filler
-                inv.setItem(slot, filler.getButtonItem(player))
+                inv.setItem(slot, item)
             }
         }
 
@@ -132,21 +197,17 @@ abstract class Menu {
             }
 
             buttons[key] = value
-            inv.setItem(key, value.getButtonItem(player))
+            inv.setItem(key, renderItem(player, value))
         }
 
         if (placeholder) {
-            val placeholder = Button.placeholder(
-                XMaterial.GRAY_STAINED_GLASS_PANE,
-                NMSHandlerFactory.getHandler()?.getLegacyColorData(LegacyItemColor.GRAY, LegacyColorDataType.BLOCK)
-                    ?: LegacyItemColor.GRAY.blockData,
-                " "
-            )
+            val placeholder = backgroundFiller()
+            val item = renderItem(player, placeholder)
 
             for (index in 0 until size) {
                 if (invButtons[index] == null) {
                     buttons[index] = placeholder
-                    inv.setItem(index, placeholder.getButtonItem(player))
+                    inv.setItem(index, item)
                 }
             }
         }
@@ -157,10 +218,7 @@ abstract class Menu {
     fun updateTitle(player: Player, newTitle: String) {
         val openMenu = currentlyOpenedMenus[player.uniqueId] ?: return
         if (openMenu != this) return
-        var title = ChatColor.translateAlternateColorCodes('&', newTitle)
-        if (title.length > 32 && NMSHandlerFactory.getHandler()?.getServerVersion()?.isBelow(ServerVersion.v1_9_R2) != false) {
-            title = title.take(32)
-        }
+        val title = renderTitle(newTitle)
         val view = player.openInventory
         if (view.title == title) return
         try {
@@ -272,7 +330,7 @@ abstract class Menu {
                         button.lastAnimation = now
                     }
                     if (updateAllButtons || animate) {
-                        val item = button.getButtonItem(player)
+                        val item = renderItem(player, button)
                         if (inv.getItem(slot) != item) inv.setItem(slot, item)
                     }
                 }
@@ -297,7 +355,7 @@ abstract class Menu {
 
         buttons.forEach { (slot, button) ->
             if (slot in 0 until inv.size) {
-                val item = button.getButtonItem(player)
+                val item = renderItem(player, button)
                 if (inv.getItem(slot) != item) inv.setItem(slot, item)
             }
         }
@@ -383,7 +441,7 @@ abstract class Menu {
             return
         }
         AnvilSession.closeIfOpen(player, sendClosePacket = true)
-        val title = ChatColor.translateAlternateColorCodes('&', getTitle(player))
+        val title = renderTitle(getTitle(player))
         NMSHandlerFactory.getHandler()?.openMenuInventory(player, inv, title) ?: player.openInventory(inv)
         // InventoryOpenEvent can reject or redirect an open.
         if (player.openInventory.topInventory != inv) return
@@ -391,6 +449,7 @@ abstract class Menu {
     }
 
     companion object {
+        private val DEFAULT_FILL = XMaterial.GRAY_STAINED_GLASS_PANE
         private val openSequence = AtomicLong()
         private val pendingOpens = ConcurrentHashMap<UUID, Long>()
 
