@@ -9,7 +9,10 @@ import java.io.IOException
 import java.lang.reflect.Field
 import java.lang.reflect.Modifier
 
-/** Keeps a [ConfigFile] object's `var` properties in sync with its YAML file. */
+/**
+ * Keeps a [ConfigFile] object's `var` properties in sync with its YAML file. Besides plain values,
+ * properties can be enums, lists/sets/maps and Kotlin data classes; see [ConfigCodec].
+ */
 @Beta
 internal class BoundConfig(private val plugin: Plugin, cls: Class<*>) {
     private val file = File(plugin.dataFolder, cls.getAnnotation(ConfigFile::class.java).name)
@@ -19,6 +22,8 @@ internal class BoundConfig(private val plugin: Plugin, cls: Class<*>) {
 
     // Captured once so a key deleted from the file gets its original default back, not the last loaded value.
     private val defaults: Map<Field, Any?>
+
+    private val codec = ConfigCodec { plugin.logger.warning("[Unify] ${file.name}: $it") }
 
     init {
         PluginScanner.instanceOf(cls) // runs the object's initializer so defaults are set
@@ -49,17 +54,17 @@ internal class BoundConfig(private val plugin: Plugin, cls: Class<*>) {
 
         var addedDefaults = !file.exists()
         for (field in fields) {
-            val key = field.name.toKebabCase()
+            val key = with(ConfigCodec) { field.name.toKebabCase() }
             val default = defaults[field]
             if (!yaml.contains(key)) {
-                yaml.set(key, default)
+                yaml.set(key, codec.write(default))
                 field.set(null, default)
                 addedDefaults = true
                 continue
             }
-            val value = convert(yaml.get(key), field.type)
+            val value = codec.read(yaml.get(key), field.genericType, key)
             if (value == null) {
-                plugin.logger.warning("[Unify] '$key' in ${file.name} should be a ${field.type.simpleName}; keeping ${field.get(null)}")
+                plugin.logger.warning("[Unify] Keeping the current '$key' in ${file.name}")
                 continue
             }
             field.set(null, value)
@@ -71,16 +76,4 @@ internal class BoundConfig(private val plugin: Plugin, cls: Class<*>) {
         }
     }
 
-    // Null means the YAML value can't become this field's type; Bukkit's typed getters would silently give 0/false.
-    private fun convert(raw: Any?, type: Class<*>): Any? = when (type) {
-        // YAML hands back Integer, Long or BigInteger depending on size; anything that doesn't fit is rejected.
-        Int::class.javaPrimitiveType, Int::class.javaObjectType -> raw as? Int
-        Long::class.javaPrimitiveType, Long::class.javaObjectType -> (raw as? Int)?.toLong() ?: raw as? Long
-        Double::class.javaPrimitiveType, Double::class.javaObjectType -> (raw as? Number)?.toDouble()
-        Boolean::class.javaPrimitiveType, Boolean::class.javaObjectType -> raw as? Boolean
-        String::class.java -> raw?.takeIf { it is String || it is Number || it is Boolean }?.toString()
-        else -> raw?.takeIf { type.isInstance(it) }
-    }
-
-    private fun String.toKebabCase() = replace(Regex("([a-z0-9])([A-Z])"), "$1-$2").lowercase()
 }
