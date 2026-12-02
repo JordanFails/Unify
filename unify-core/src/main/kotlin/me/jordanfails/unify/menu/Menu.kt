@@ -52,12 +52,16 @@ abstract class Menu {
 
     fun ownsInventory(inventory: Inventory): Boolean = inventories.containsValue(inventory)
 
-    internal fun beginClose(player: Player): Boolean = closing.add(player.uniqueId)
+    internal fun beginClose(player: Player): Boolean {
+        if (!closing.add(player.uniqueId)) return false
+        closingPlayers.add(player.uniqueId)
+        return true
+    }
 
     internal fun finishClose(player: Player) {
         stopAutoUpdate(player.uniqueId)
         inventories.remove(player.uniqueId)
-        closing.remove(player.uniqueId)
+        if (closing.remove(player.uniqueId)) closingPlayers.remove(player.uniqueId)
         closed = inventories.isEmpty()
     }
     var fillBackground: Boolean = false
@@ -271,7 +275,9 @@ abstract class Menu {
                     complete(false)
                 }
             })
-        } else if (player.uniqueId in closing) {
+        } else if (player.uniqueId in closingPlayers) {
+            // Opening during InventoryCloseEvent gets undone once the close finishes, so wait a tick.
+            // This covers any menu, e.g. a sub-menu's onClose opening its parent.
             Bukkit.getScheduler().runTask(UnifyCore.instance, Runnable { complete(true) })
         } else complete(true)
     }
@@ -452,6 +458,8 @@ abstract class Menu {
         private val DEFAULT_FILL = XMaterial.GRAY_STAINED_GLASS_PANE
         private val openSequence = AtomicLong()
         private val pendingOpens = ConcurrentHashMap<UUID, Long>()
+        /** Players whose menu is currently running its close handling, whichever menu it is. */
+        private val closingPlayers: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
 
         internal fun cancelPendingOpen(uuid: UUID) { pendingOpens.remove(uuid) }
 
