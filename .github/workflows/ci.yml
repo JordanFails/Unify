@@ -60,10 +60,10 @@ jobs:
           -Porg.gradle.java.installations.auto-download=false
 
       - name: Upload jar
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: unify-modern-${{ github.sha }}
-          path: build/libs/Unify-*-modern.jar
+          path: build/libs/*/Unify-*-modern.jar
           if-no-files-found: error
           retention-days: 14
 
@@ -121,9 +121,9 @@ jobs:
           -Porg.gradle.java.installations.auto-download=false
 
       - name: Upload jar
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: unify-legacy-${{ github.sha }}
-          path: build/libs/Unify-*-legacy.jar
+          path: build/libs/*/Unify-*-legacy.jar
           if-no-files-found: error
           retention-days: 14

@@ -25,6 +25,9 @@ subprojects {
     }
 }
 
+// Release jars go in build/libs/<version>/, so each version's jars stay in their own folder.
+val releaseLibsDir = layout.buildDirectory.dir("libs/$unifyVersion")
+
 // Define paths to all jars we want to bundle
 // Legacy JARs (Java 8 compatible: 1.8, 1.9, 1.12, 1.16)
 val legacyCoreJar = file("unify-core/build/libs/Unify-$unifyVersion-legacy.jar")
@@ -66,7 +69,7 @@ val bundledLegacyTask = tasks.register<Jar>("bundledLegacy") {
     archiveBaseName.set("Unify")
     archiveVersion.set(unifyVersion)
     archiveClassifier.set("legacy")
-    destinationDirectory.set(layout.buildDirectory.dir("libs"))
+    destinationDirectory.set(releaseLibsDir)
     
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     
@@ -88,7 +91,7 @@ val bundledModernTask = tasks.register<Jar>("bundledModern") {
     archiveBaseName.set("Unify")
     archiveVersion.set(unifyVersion)
     archiveClassifier.set("modern")
-    destinationDirectory.set(layout.buildDirectory.dir("libs"))
+    destinationDirectory.set(releaseLibsDir)
     
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     
@@ -106,7 +109,7 @@ val sourcesJarTask = tasks.register<Jar>("sourcesJar") {
     archiveBaseName.set("Unify")
     archiveVersion.set(unifyVersion)
     archiveClassifier.set("sources")
-    destinationDirectory.set(layout.buildDirectory.dir("libs"))
+    destinationDirectory.set(releaseLibsDir)
     from("unify-core/src/main/kotlin", "unify-core/src/main/java", "unify-core/src/main/resources")
 }
 
