@@ -86,6 +86,18 @@ fun com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar.excludeKotlinRunt
     exclude("META-INF/kotlin/**")
 }
 
+fun com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar.excludeServerProvidedDrivers() {
+    // Paper ships these, and a Bukkit plugin's class loader asks the server first, so bundled copies are
+    // never loaded. SQLite alone (natives for every OS) was ~24 MB of the jar. protobuf is only for MySQL's X DevAPI.
+    dependencies {
+        exclude(dependency("org.xerial:sqlite-jdbc"))
+        exclude(dependency("com.mysql:mysql-connector-j"))
+        exclude(dependency("com.google.protobuf:protobuf-java"))
+        exclude(dependency("org.apache.logging.log4j:log4j-core"))
+        exclude(dependency("org.apache.logging.log4j:log4j-api"))
+    }
+}
+
 tasks {
     processResources {
         val pluginVersion = project.version.toString()
@@ -129,6 +141,7 @@ tasks {
         archiveBaseName.set("Unify")
         archiveClassifier.set("modern")
         excludeKotlinRuntime()
+        excludeServerProvidedDrivers()
     }
     
     // Plain shadowJar has the modern layout (no Kotlin, `libraries` in plugin.yml). Release jars come from
@@ -137,6 +150,7 @@ tasks {
         archiveBaseName.set("Unify")
         archiveClassifier.set("")
         excludeKotlinRuntime()
+        excludeServerProvidedDrivers()
     }
 
     build {
