@@ -218,9 +218,13 @@ object CC {
     // ------------------------------------------------------------------------
     // Common Bars
     // ------------------------------------------------------------------------
+    @JvmStatic
     val MENU_BAR = "${ChatColor.GRAY}${ChatColor.STRIKETHROUGH}------------------------"
+    @JvmStatic
     val CHAT_BAR = "${ChatColor.GRAY}${ChatColor.STRIKETHROUGH}${StringUtils.repeat("-", 35)}"
+    @JvmStatic
     val CHAT_BAR_BLUE = "${ChatColor.BLUE}${ChatColor.STRIKETHROUGH}${StringUtils.repeat("-", 35)}"
+    @JvmStatic
     val SCOREBOARD_BAR = "${ChatColor.GRAY}${ChatColor.STRIKETHROUGH}----------------------"
 
     // ------------------------------------------------------------------------
@@ -271,6 +275,7 @@ object CC {
     /**
      * Translates color codes including custom hex (#RRGGBB) and MiniMessage tags.
      */
+    @JvmStatic
     fun translate(input: String): String {
         if ('<' in input && '>' in input) {
             try {
@@ -332,12 +337,14 @@ object CC {
     /**
      * Translates color codes using only legacy (&x) formatting.
      */
+    @JvmStatic
     fun translateNoHex(msg: String): String =
         ChatColor.translateAlternateColorCodes('&', msg)
 
     /**
      * Translates all strings in a list, ignoring null values.
      */
+    @JvmStatic
     fun translate(list: List<String?>): List<String> =
         list.filterNotNull().map { translate(it) }
 
@@ -346,23 +353,27 @@ object CC {
     /**
      * Translates varargs of strings.
      */
+    @JvmStatic
     fun translate(vararg strings: String?): Array<String> =
         translate(strings.toList()).toTypedArray()
     /**
      * Creates a stylized clickable text label like "[USE] Command Info".
      */
+    @JvmStatic
     fun styleAction(color: ChatColor, clickType: String, text: String): String =
         "${color}${ChatColor.BOLD}$clickType${ChatColor.RESET}$color $text"
 
     /**
      * Returns a valid ChatColor by name or null if not found.
      */
+    @JvmStatic
     fun getValidChatColor(name: String): ChatColor? =
         runCatching { ChatColor.valueOf(name.uppercase()) }.getOrNull()
 
     /**
      * Formats common color names like "RED" or "GOLD" into Minecraft color codes.
      */
+    @JvmStatic
     fun formatNamedColors(input: String): String {
         val colorMap = mapOf(
             "BLACK" to "&0", "DARK_BLUE" to "&1", "DARK_GREEN" to "&2",
@@ -380,6 +391,7 @@ object CC {
     /**
      * Checks if string contains only color codes (&, §) or hex codes.
      */
+    @JvmStatic
     fun isOnlyColorCodes(input: String): Boolean {
         val standard = "(&|§)[0-9a-fk-orA-FK-OR]"
         val hex = "(&|§)#([0-9a-fA-F]{6})"
@@ -389,12 +401,14 @@ object CC {
     /**
      * Returns a colorized boolean — green for true, red for false.
      */
+    @JvmStatic
     fun colorBoolean(value: Boolean, trueText: String, falseText: String): String =
         if (value) translate("&a$trueText") else translate("&c$falseText")
 
     /**
      * Checks if the [ChatColor] is a formatting code (bold, underline, etc.)
      */
+    @JvmStatic
     fun isFormattingColor(color: ChatColor): Boolean =
         color in listOf(
             ChatColor.BOLD, ChatColor.ITALIC, ChatColor.UNDERLINE,
@@ -405,35 +419,63 @@ object CC {
     // High-Quality Modern HEX Colors
     // ------------------------------------------------------------------------
 
+    @JvmStatic
     val HEX_BLACK = translate("#101010")
+    @JvmStatic
     val HEX_DARK_BLUE = translate("#0B3D91")
+    @JvmStatic
     val HEX_DARK_GREEN = translate("#006E2E")
+    @JvmStatic
     val HEX_DARK_AQUA = translate("#008B8B")
+    @JvmStatic
     val HEX_DARK_RED = translate("#8B0000")
+    @JvmStatic
     val HEX_DARK_PURPLE = translate("#6A0DAD")
+    @JvmStatic
     val HEX_GOLD = translate("#FFB400")
+    @JvmStatic
     val HEX_GRAY = translate("#BFBFBF")
+    @JvmStatic
     val HEX_DARK_GRAY = translate("#555555")
+    @JvmStatic
     val HEX_BLUE = translate("#3C75FF")
+    @JvmStatic
     val HEX_GREEN = translate("#00FF66")
+    @JvmStatic
     val HEX_AQUA = translate("#00FFFF")
+    @JvmStatic
     val HEX_RED = translate("#FF4C4C")
+    @JvmStatic
     val HEX_LIGHT_PURPLE = translate("#FF55FF")
+    @JvmStatic
     val HEX_YELLOW = translate("#FFFF55")
+    @JvmStatic
     val HEX_WHITE = translate("#FFFFFF")
 
     // Accents
+    @JvmStatic
     val HEX_ORANGE = translate("#FFA500")
+    @JvmStatic
     val HEX_PINK = translate("#FF77B4")
+    @JvmStatic
     val HEX_LIGHT_BLUE = translate("#5AC8FA")
+    @JvmStatic
     val HEX_LIME = translate("#B6FF00")
+    @JvmStatic
     val HEX_TEAL = translate("#00CACA")
+    @JvmStatic
     val HEX_PURPLE = translate("#C77DFF")
+    @JvmStatic
     val HEX_NAVY = translate("#172B6C")
+    @JvmStatic
     val HEX_BROWN = translate("#9C661F")
+    @JvmStatic
     val HEX_ROSE = translate("#FF4F81")
+    @JvmStatic
     val HEX_SILVER = translate("#D9D9D9")
+    @JvmStatic
     val HEX_LIGHT_GRAY = translate("#CDCDCD")
+    @JvmStatic
     val HEX_DARK_GOLD = translate("#B8860B")
 
     // ------------------------------------------------------------------------
