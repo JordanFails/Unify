@@ -11,7 +11,9 @@ import me.jordanfails.unify.menu.style.UnifyMenus
 import me.jordanfails.unify.nametag.NametagHandler
 import me.jordanfails.unify.npc.NPCRegistry
 import me.jordanfails.unify.scoreboard.ScoreboardHandler
+import me.jordanfails.unify.network.UnifyNetwork
 import me.jordanfails.unify.storage.UnifyMongo
+import me.jordanfails.unify.storage.UnifyRedis
 import me.jordanfails.unify.tab.TabHandler
 import me.jordanfails.unify.utils.command.CommonCommandContext
 import me.jordanfails.unify.visibility.VisibilityHandler
@@ -163,6 +165,8 @@ object UnifyPlugins : Listener {
             VisibilityHandler::forgetPlugin,
             NPCRegistry::forgetPlugin,
             UnifyMongo::forgetPlugin,
+            UnifyRedis::forgetPlugin,
+            UnifyNetwork::forgetPlugin,
         )
         for (cleanup in cleanups) plugin.guarded("clean up after ${plugin.name}") { cleanup(plugin) }
     }

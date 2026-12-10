@@ -32,5 +32,11 @@ object UnifyConfig {
         val smallCapsMinVersion = ConfigValue("menus.small-caps-min-version", "1.16", config)
     }
 
+    /** Read once at startup; changing these needs a restart. */
+    object Network {
+        val serverName = ConfigValue("network.server-name", "server", config)
+        val redisUri   = ConfigValue("network.redis-uri", "", config)
+    }
+
     fun reload() = config.reload()
 }

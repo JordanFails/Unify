@@ -3,7 +3,9 @@ package me.jordanfails.unify
 import me.jordanfails.unify.module.UnifyModule
 import me.jordanfails.unify.module.UnifyModules
 import me.jordanfails.unify.plugin.UnifyPlugins
+import me.jordanfails.unify.network.UnifyNetwork
 import me.jordanfails.unify.storage.UnifyMongo
+import me.jordanfails.unify.storage.UnifyRedis
 import me.jordanfails.unify.request.PlayerRequests
 import me.jordanfails.unify.request.RequestCommand
 import me.jordanfails.unify.preview.WorldPreviews
@@ -32,8 +34,11 @@ import me.jordanfails.unify.commands.PingCommand
 import me.jordanfails.unify.commands.UnifyAdminCommand
 import me.jordanfails.unify.hologram.HologramManager
 import me.jordanfails.unify.hologram.command.HologramCommand
+import me.jordanfails.unify.menu.Menu
+import me.jordanfails.unify.menu.history.MenuHistory
 import me.jordanfails.unify.npc.NPCRegistry
 import me.jordanfails.unify.npc.command.NPCCommand
+import me.jordanfails.unify.visual.VisualEffects
 import me.jordanfails.unify.visibility.VisibilityHandler
 import me.jordanfails.unify.visibility.VisibilityListeners
 import me.jordanfails.unify.visibility.VanishVisibilityAdapter
@@ -67,6 +72,12 @@ class UnifyCore : JavaPlugin() {
         audience = BukkitAudiences.create(this)
         saveDefaultConfig()
         modules = UnifyModules(config)
+        if (modules.missingPacketEvents.isNotEmpty()) {
+            logger.warning(
+                "PacketEvents isn't installed, so ${modules.missingPacketEvents.joinToString { it.key }} won't load. " +
+                    "Install PacketEvents and restart to use them."
+            )
+        }
         nms = NMSHandlerFactory.getHandler()
         if (nms == null) {
             logger.warning(
@@ -89,7 +100,9 @@ class UnifyCore : JavaPlugin() {
         modules.ifEnabled(UnifyModule.NPCS) { setupNPCs() }
         modules.ifEnabled(UnifyModule.REQUESTS) { PlayerRequests.enable(this) }
         modules.ifEnabled(UnifyModule.WORLD_PREVIEWS) { WorldPreviews.enable(this) }
+        modules.ifEnabled(UnifyModule.VISUALS) { VisualEffects.enable(this) }
         setupCommands()
+        UnifyNetwork.enable(this)
         UnifyPlugins.enable(this)
     }
 
@@ -99,16 +112,17 @@ class UnifyCore : JavaPlugin() {
         modules.ifEnabled(UnifyModule.SCOREBOARD) { ScoreboardHandler.disable() }
         modules.ifEnabled(UnifyModule.TAB) { TabHandler.disable() }
         modules.ifEnabled(UnifyModule.REQUESTS) { PlayerRequests.disable() }
+        modules.ifEnabled(UnifyModule.VISUALS) { VisualEffects.disable() }
         modules.ifEnabled(UnifyModule.WORLD_PREVIEWS) { WorldPreviews.disable() }
         modules.ifEnabled(UnifyModule.HOLOGRAMS) { HologramViews.disable() }
-        me.jordanfails.unify.menu.Menu.currentlyOpenedMenus.keys.toList().forEach { uuid ->
+        Menu.currentlyOpenedMenus.keys.toList().forEach { uuid ->
             try {
                 server.getPlayer(uuid)?.closeInventory()
             } catch (error: Exception) {
                 logger.log(Level.SEVERE, "Could not close menu for $uuid during shutdown", error)
             }
         }
-        me.jordanfails.unify.menu.history.MenuHistory.clearAll()
+        MenuHistory.clearAll()
         modules.ifEnabled(UnifyModule.BOSSBAR) {
             BossBarHandler.clearAll()
             BossBarManager.disable()
@@ -116,6 +130,7 @@ class UnifyCore : JavaPlugin() {
         modules.ifEnabled(UnifyModule.NPCS) { NPCRegistry.disable() }
         modules.ifEnabled(UnifyModule.HOLOGRAMS) { HologramManager.disable() }
         UnifyMongo.closeAll()
+        UnifyRedis.closeAll()
         audience?.close()
         audience = null
     }

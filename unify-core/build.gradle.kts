@@ -47,12 +47,18 @@ dependencies {
     implementation("net.kyori:adventure-text-minimessage:4.14.0")
     implementation("net.kyori:adventure-text-serializer-legacy:4.14.0")
     implementation("net.kyori:adventure-platform-bukkit:4.4.1")
+    implementation("net.kyori:adventure-text-serializer-gson:4.14.0")
+
+    // Holograms and NPCs are drawn with packets. Those two modules only turn on when the PacketEvents plugin is installed.
+    compileOnly("com.github.retrooper:packetevents-spigot:2.14.0")
     
     compileOnly(kotlin("stdlib"))
     compileOnly(kotlin("reflect"))
     implementation("com.github.cryptomorin:XSeries:13.7.1")
     implementation("co.aikar:acf-paper:0.5.1-SNAPSHOT")
     implementation("io.github.jordanfails:honey:1.2.0")
+    // Honey already bundles Jedis at runtime; this puts it on the compile classpath for UnifyRedis.
+    implementation("redis.clients:jedis:7.2.1")
     // Unify exposes the official NBT-API types directly for entity, tile-entity,
     // and item NBT. The NBTAPI plugin supplies this dependency at runtime.
     compileOnly("de.tr7zw:item-nbt-api-plugin:2.15.5")

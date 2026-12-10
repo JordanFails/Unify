@@ -10,7 +10,7 @@ import co.aikar.commands.annotation.HelpCommand
 import co.aikar.commands.annotation.Optional
 import co.aikar.commands.annotation.Subcommand
 import co.aikar.commands.annotation.Syntax
-import me.jordanfails.unify.nms.NMSHandlerFactory
+import me.jordanfails.unify.npc.NpcRenderer
 import me.jordanfails.unify.npc.NPCEquipmentSlot
 import me.jordanfails.unify.npc.NPCPose
 import me.jordanfails.unify.npc.NPCRegistry
@@ -21,6 +21,8 @@ import me.jordanfails.unify.npc.trait.EquipmentTrait
 import me.jordanfails.unify.npc.trait.HologramTrait
 import me.jordanfails.unify.npc.trait.LookCloseTrait
 import me.jordanfails.unify.npc.trait.NameTrait
+import me.jordanfails.unify.npc.trait.ParticleColors
+import me.jordanfails.unify.npc.trait.ParticleTrait
 import me.jordanfails.unify.npc.trait.PoseTrait
 import me.jordanfails.unify.npc.trait.ProtectedTrait
 import me.jordanfails.unify.npc.trait.SkinTrait
@@ -52,20 +54,23 @@ class NPCCommand : BaseCommand() {
             "list" to "List all NPCs",
             "info" to "Show the selected NPC's configuration",
             "type <entityType>" to "Change the body's entity type",
-            "skin <name|url:..|base64:..>" to "Set the skin (player NPCs)",
+            "skin <name|@viewer|url:..|base64:..>" to "Set the skin (player NPCs)",
             "skin clear" to "Remove the skin",
             "name <text>" to "Set the nameplate text",
             "name hide|show" to "Toggle the nameplate",
             "holo <line1|line2>" to "Set hologram lines above the NPC",
             "holo clear" to "Remove the hologram",
             "lookclose [on|off] [range]" to "Follow nearby players with the head",
+            "particles <style> <colors>" to "Coloured particles, e.g. helix purple #ff2d55",
+            "particles speed <multiplier>" to "Particle speed, 1 is normal (0.1 to 5)",
+            "particles off" to "Remove the particles",
+            "viewdistance <blocks>" to "How far away players can see the NPC",
             "pose <standing|sneaking|sitting|sleeping|swimming>" to "Set the body pose",
             "equip <slot>" to "Equip the item in your hand",
             "equip clear" to "Remove all equipment",
             "cmd add <command>" to "Add a click command",
             "cmd list" to "List click commands",
             "cmd remove <index>" to "Remove a click command",
-            "protect <on|off>" to "Toggle damage protection",
             "movehere" to "Move the NPC to you",
             "tp <x> <y> <z>" to "Move the NPC to coordinates",
             "respawn" to "Rebuild the NPC's body",
@@ -164,7 +169,7 @@ class NPCCommand : BaseCommand() {
     fun onInfo(player: Player) {
         val npc = selected(player) ?: return
         player.sendMessage(CC.translate("&6&lNPC &e${npc.id}"))
-        player.sendMessage(CC.translate("&7Type: &f${npc.entityType.name}  &7Spawned: &f${npc.isSpawned()}"))
+        player.sendMessage(CC.translate("&7Type: &f${npc.entityType.name}  &7Spawned: &f${npc.isSpawned()}  &7Seen within: &f${npc.viewDistance.toInt()} blocks"))
 
         val location = npc.location
         player.sendMessage(
@@ -351,6 +356,63 @@ class NPCCommand : BaseCommand() {
         )
     }
 
+    @Subcommand("particles|particle")
+    @Syntax("<style|off> [colors...]")
+    @CommandCompletion("orbit|halo|aura|helix|ripple|crown|wings|fireflies|off @npcParticleColors")
+    @Description("Draw coloured particles around the NPC")
+    fun onParticles(player: Player, styleName: String, @Optional colorList: String?) {
+        val npc = selected(player) ?: return
+
+        if (styleName.equals("off", ignoreCase = true)) {
+            npc.removeTrait(ParticleTrait::class.java)
+            player.sendMessage(CC.translate("&aRemoved particles from '&e${npc.id}&a'."))
+            return
+        }
+
+        val style = runCatching { ParticleTrait.Style.valueOf(styleName.uppercase()) }.getOrNull()
+        if (style == null) {
+            val styles = ParticleTrait.Style.entries.joinToString("&c, &f") { it.name.lowercase() }
+            player.sendMessage(CC.translate("&cUnknown style. Options: &f$styles&c, &foff"))
+            return
+        }
+
+        val trait = npc.getOrAddTrait(ParticleTrait::class.java)
+        val (colors, unknown) = colorList?.let(ParticleColors::parseAll) ?: (trait.colors to emptyList())
+        if (unknown.isNotEmpty() || colors.isEmpty()) {
+            player.sendMessage(CC.translate("&cUnknown colour: &f${unknown.joinToString(", ")}"))
+            player.sendMessage(CC.translate("&7Use names (${ParticleColors.names.sorted().joinToString(", ")}), chat colour codes or hex like &f#ff2d55&7."))
+            return
+        }
+
+        trait.set(style, colors)
+        player.sendMessage(CC.translate("&a'&e${npc.id}&a' now has &f${style.name.lowercase()} &aparticles in &f${colors.joinToString(" ", transform = ParticleColors::toHex)}&a."))
+    }
+
+    @Subcommand("particles speed|particle speed")
+    @Syntax("<multiplier>")
+    @CommandCompletion("0.5|1|1.5|2|3")
+    @Description("Change how fast the NPC's particles move")
+    fun onParticleSpeed(player: Player, multiplier: Double) {
+        val npc = selected(player) ?: return
+        val trait = npc.getTrait(ParticleTrait::class.java)
+        if (trait == null) {
+            player.sendMessage(CC.translate("&c'${npc.id}' has no particles. Add some with &f/npc particles orbit purple&c."))
+            return
+        }
+        trait.setSpeed(multiplier)
+        player.sendMessage(CC.translate("&a'&e${npc.id}&a' particles now move at &f${trait.speed}x&a."))
+    }
+
+    @Subcommand("viewdistance|range")
+    @Syntax("<blocks>")
+    @CommandCompletion("32|48|64|96")
+    @Description("Set how far away players can see the NPC")
+    fun onViewDistance(player: Player, blocks: Double) {
+        val npc = selected(player) ?: return
+        npc.viewDistance = blocks
+        player.sendMessage(CC.translate("&a'&e${npc.id}&a' is now seen within &f${npc.viewDistance.toInt()} &ablocks."))
+    }
+
     @Subcommand("protect")
     @Syntax("<on|off>")
     @CommandCompletion("on|off")
@@ -459,9 +521,8 @@ class NPCCommand : BaseCommand() {
             return null
         }
 
-        val handler = NMSHandlerFactory.getHandler()
-        if (handler != null && !handler.supportsNpcEntityType(entityType)) {
-            player.sendMessage(CC.translate("&cNPCs cannot be spawned as &f${entityType.name} &con this version."))
+        if (!NpcRenderer.supports(entityType)) {
+            player.sendMessage(CC.translate("&cNPCs can only be players or living entities, not &f${entityType.name}&c."))
             return null
         }
         return entityType

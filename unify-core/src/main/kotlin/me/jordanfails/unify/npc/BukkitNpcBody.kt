@@ -9,6 +9,8 @@ import org.bukkit.entity.EntityType
 import org.bukkit.entity.LivingEntity
 import org.bukkit.inventory.ItemStack
 import org.bukkit.metadata.FixedMetadataValue
+import org.bukkit.potion.PotionEffect
+import org.bukkit.potion.PotionEffectType
 import java.util.UUID
 
 /**
@@ -59,8 +61,7 @@ object BukkitNpcBody {
 
     fun teleport(entityUuid: UUID, location: Location): Boolean {
         val entity = findEntity(entityUuid) ?: return false
-        if (entity.world != location.world) return false
-        return entity.teleport(location)
+        return entity.world == location.world && entity.teleport(location)
     }
 
     fun setName(entityUuid: UUID, name: String?, visible: Boolean): Boolean {
@@ -141,7 +142,7 @@ object BukkitNpcBody {
         if (!hasBooleanSetter(entity, "setAI")) {
             runCatching {
                 (entity as? LivingEntity)?.addPotionEffect(
-                    org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.SLOW, Int.MAX_VALUE, 10, true, false)
+                    PotionEffect(PotionEffectType.SLOW, Int.MAX_VALUE, 10, true, false)
                 )
             }
         }

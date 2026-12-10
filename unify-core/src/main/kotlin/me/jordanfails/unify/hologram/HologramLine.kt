@@ -29,7 +29,7 @@ sealed class HologramLine {
     companion object {
         /**
          * Parse a string into a HologramLine.
-         * Holograms are text-only, so this always returns a text line.
+         * Always a text line; item lines are added with [item].
          */
         fun parse(input: String): HologramLine {
             return Text(input.trim())

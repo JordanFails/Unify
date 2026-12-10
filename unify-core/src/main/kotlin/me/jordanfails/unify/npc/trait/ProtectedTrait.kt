@@ -4,11 +4,8 @@ import me.jordanfails.unify.npc.NPCRegistry
 import org.bukkit.configuration.ConfigurationSection
 
 /**
- * Whether the NPC can be harmed or pushed around.
- *
- * Protection is on by default and is what the damage listener consults. Turning it off is for the
- * unusual case of an NPC that is meant to be killable — a duel dummy, an arena target — and means
- * the NPC's body can genuinely die, which despawns it until something spawns it again.
+ * Kept so NPCs saved with it still load. Bodies are drawn client-side now, so they can't be
+ * harmed or pushed whatever this says; left clicks still reach [Trait.onLeftClick].
  */
 class ProtectedTrait : Trait("protected") {
 

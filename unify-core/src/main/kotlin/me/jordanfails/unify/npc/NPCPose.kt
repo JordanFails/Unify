@@ -3,9 +3,8 @@ package me.jordanfails.unify.npc
 /**
  * Body poses an NPC can hold.
  *
- * Not every pose exists on every server version — [NMSHandler.supportsNpcPose] reports what a
- * given module can do, and unsupported poses fall back to [STANDING] rather than failing the
- * spawn. (1.8 in particular has no swim or crawl pose at all.)
+ * Not every pose exists on every server version: [NpcRenderer.supportsPose] reports what this one
+ * can draw. Sleeping and swimming need 1.14+, and sitting isn't drawn yet.
  */
 enum class NPCPose {
     STANDING,

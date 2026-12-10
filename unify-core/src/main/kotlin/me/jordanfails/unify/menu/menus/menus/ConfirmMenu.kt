@@ -34,7 +34,7 @@ class ConfirmMenu(
         val nms = NMSHandlerFactory.getHandler()
         val blackGlassData = nms?.getLegacyColorData(LegacyItemColor.BLACK, LegacyColorDataType.BLOCK)
             ?: LegacyItemColor.BLACK.blockData
-        val greenDyeData = nms?.getLegacyColorData(LegacyItemColor.GREEN, LegacyColorDataType.DYE)
+        val greenDyeData = nms?.getLegacyColorData(LegacyItemColor.LIME, LegacyColorDataType.DYE)
             ?: LegacyItemColor.GREEN.dyeData
         val redDyeData = nms?.getLegacyColorData(LegacyItemColor.RED, LegacyColorDataType.DYE)
             ?: LegacyItemColor.RED.dyeData

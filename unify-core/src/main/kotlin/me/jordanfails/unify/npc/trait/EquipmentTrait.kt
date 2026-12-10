@@ -1,8 +1,8 @@
 package me.jordanfails.unify.npc.trait
 
-import me.jordanfails.unify.nms.NMSHandlerFactory
 import me.jordanfails.unify.npc.NPCEquipmentSlot
 import me.jordanfails.unify.npc.NPCRegistry
+import me.jordanfails.unify.npc.NpcRenderer
 import org.bukkit.configuration.ConfigurationSection
 import org.bukkit.inventory.ItemStack
 import java.util.EnumMap
@@ -11,9 +11,8 @@ import java.util.EnumMap
  * What the NPC is wearing and holding.
  *
  * Uses Unify's own [NPCEquipmentSlot] rather than Bukkit's `EquipmentSlot`, which does not exist
- * on 1.8 and gained slots over time. The NMS layer maps it to whatever the running version has,
- * and drops slots that version lacks — an off-hand item on 1.8 is stored but never rendered, so it
- * reappears if the server is later upgraded.
+ * on 1.8. Slots a version lacks are stored but not drawn: an off-hand item on 1.8 reappears if the
+ * server is later upgraded.
  */
 class EquipmentTrait : Trait("equipment") {
 
@@ -32,27 +31,20 @@ class EquipmentTrait : Trait("equipment") {
         } else {
             items[slot] = item.clone()
         }
-        apply(slot)
+        apply()
         NPCRegistry.save()
     }
 
     fun clear() {
-        val cleared = items.keys.toList()
         items.clear()
-        cleared.forEach { apply(it) }
+        apply()
         NPCRegistry.save()
     }
 
-    override fun onSpawn() {
-        // Push every slot, including empty ones we are tracking, so a rebuilt body never keeps
-        // equipment from a previous configuration.
-        NPCEquipmentSlot.values().forEach { apply(it) }
-    }
-
-    private fun apply(slot: NPCEquipmentSlot) {
+    // The renderer sends every slot with the body, so only changes need pushing.
+    private fun apply() {
         if (!isAttached || !npc.isSpawned()) return
-        val entity = npc.entityUuid ?: return
-        NMSHandlerFactory.getHandler()?.setNpcEquipment(entity, slot, items[slot])
+        NpcRenderer.updateEquipment(npc)
     }
 
     override fun save(section: ConfigurationSection) {

@@ -1,8 +1,8 @@
 package me.jordanfails.unify.npc.trait
 
-import me.jordanfails.unify.nms.NMSHandlerFactory
 import me.jordanfails.unify.npc.NPCRegistry
 import me.jordanfails.unify.npc.NPCSkin
+import me.jordanfails.unify.npc.NpcRenderer
 import me.jordanfails.unify.npc.SkinResolver
 import org.bukkit.configuration.ConfigurationSection
 
@@ -63,22 +63,13 @@ class SkinTrait : Trait("skin") {
     }
 
     override fun onSpawn() {
-        // The spawn spec already carried the skin into the new body's profile, so there is
-        // nothing to push here. Re-applying would send a pointless respawn burst to every viewer.
+        // The renderer reads the skin whenever it sends the body, so there's nothing to push here.
     }
 
-    /**
-     * Pushes the current skin onto the live body.
-     *
-     * A player body's skin lives on its GameProfile, which is fixed once the entity exists, so the
-     * NMS layer swaps the profile and re-sends the entity to current viewers. When a module cannot
-     * do that we fall back to rebuilding the whole NPC — correct either way, just more disruptive.
-     */
+    /** A player body's skin is part of its profile, so viewers get the body re-sent. */
     private fun apply() {
         if (!isAttached || !npc.isSpawned()) return
-        val entity = npc.entityUuid ?: return
-        val applied = NMSHandlerFactory.getHandler()?.setNpcSkin(entity, skin) ?: false
-        if (!applied) npc.spawn()
+        NpcRenderer.respawn(npc)
     }
 
     override fun save(section: ConfigurationSection) {

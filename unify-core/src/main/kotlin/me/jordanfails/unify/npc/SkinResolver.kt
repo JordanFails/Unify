@@ -38,6 +38,8 @@ object SkinResolver {
     private val waiting = ConcurrentHashMap<String, MutableList<(NPCSkin?) -> Unit>>()
 
     private const val UUID_ENDPOINT = "https://api.mojang.com/users/profiles/minecraft/"
+    // Mojang's newer name lookup, tried when the old one is rate limited or down.
+    private const val UUID_FALLBACK_ENDPOINT = "https://api.minecraftservices.com/minecraft/profile/lookup/name/"
     private const val PROFILE_ENDPOINT = "https://sessionserver.mojang.com/session/minecraft/profile/"
 
     /** A previously resolved NAME skin, if one is cached. Safe on the main thread. */
@@ -58,17 +60,26 @@ object SkinResolver {
             }
 
             NPCSkin.SourceType.URL -> {
+                warnUnsignedOnce()
                 val json = """{"textures":{"SKIN":{"url":"${source.trim()}"}}}"""
                 val encoded = Base64.getEncoder().encodeToString(json.toByteArray(Charsets.UTF_8))
                 callback(NPCSkin(encoded, null, sourceType, source))
             }
 
             NPCSkin.SourceType.NAME -> resolveName(source.trim(), callback)
+
+            NPCSkin.SourceType.VIEWER -> callback(NPCSkin("", null, sourceType, NPCSkin.VIEWER_SOURCE))
         }
     }
 
     private fun resolveName(name: String, callback: (NPCSkin?) -> Unit) {
         val key = name.lowercase()
+        // An online player's own signed textures: no network, and always their current skin.
+        Bukkit.getPlayerExact(name)?.let(::onlineSkin)?.let {
+            nameCache[key] = it
+            callback(it)
+            return
+        }
         nameCache[key]?.let {
             callback(it)
             return
@@ -101,14 +112,44 @@ object SkinResolver {
 
     /** Blocking Mojang lookup: name to UUID, then UUID to signed textures. Async callers only. */
     private fun fetchProfileSkin(name: String): NPCSkin? {
-        val idJson = httpGet(UUID_ENDPOINT + name) ?: return null
-        val id = extractJsonString(idJson, "id") ?: return null
+        val id = (httpGet(UUID_ENDPOINT + name) ?: httpGet(UUID_FALLBACK_ENDPOINT + name))
+            ?.let { extractJsonString(it, "id") } ?: return null
 
         val profileJson = httpGet("$PROFILE_ENDPOINT$id?unsigned=false") ?: return null
         val value = extractJsonString(profileJson, "value") ?: return null
         val signature = extractJsonString(profileJson, "signature")
 
         return NPCSkin(value, signature, NPCSkin.SourceType.NAME, name)
+    }
+
+    /**
+     * The signed `textures` property from an online player's GameProfile. Reflection because the
+     * profile getter and authlib's Property accessors were renamed between 1.8 and current.
+     */
+    private fun onlineSkin(player: org.bukkit.entity.Player): NPCSkin? = runCatching {
+        val profile = player.javaClass.getMethod("getProfile").invoke(player)
+        val properties = profile.javaClass.getMethod("getProperties").invoke(profile)
+        @Suppress("UNCHECKED_CAST")
+        val textures = (properties as com.google.common.collect.Multimap<String, Any>).get("textures").firstOrNull()
+            ?: return@runCatching null
+        fun read(vararg names: String): String? = names.firstNotNullOfOrNull { method ->
+            runCatching { textures.javaClass.getMethod(method).invoke(textures) as? String }.getOrNull()
+        }
+        val value = read("value", "getValue") ?: return@runCatching null
+        NPCSkin(value, read("signature", "getSignature"), NPCSkin.SourceType.NAME, player.name)
+    }.getOrNull()
+
+    @Volatile
+    private var warnedUnsigned = false
+
+    // From 1.20.2 clients show their default skin for any other player whose textures aren't signed by Mojang.
+    private fun warnUnsignedOnce() {
+        if (warnedUnsigned) return
+        warnedUnsigned = true
+        UnifyCore.instance.logger.warning(
+            "An NPC uses a url: skin. Those are unsigned, so 1.20.2+ clients show a default skin instead. " +
+                "Use a player name, or a signed base64:<value>;<signature> skin (e.g. from mineskin.org)."
+        )
     }
 
     private fun httpGet(url: String): String? {

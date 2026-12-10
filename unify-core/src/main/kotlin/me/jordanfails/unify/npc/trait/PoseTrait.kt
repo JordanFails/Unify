@@ -1,15 +1,15 @@
 package me.jordanfails.unify.npc.trait
 
 import me.jordanfails.unify.UnifyCore
-import me.jordanfails.unify.nms.NMSHandlerFactory
 import me.jordanfails.unify.npc.NPCPose
 import me.jordanfails.unify.npc.NPCRegistry
+import me.jordanfails.unify.npc.NpcRenderer
 import org.bukkit.configuration.ConfigurationSection
 
 /**
- * Holds the body in a pose — sitting, sneaking, sleeping, swimming.
+ * Holds the body in a pose: sneaking, sleeping or swimming.
  *
- * Support varies by server version (1.8 has no swim pose at all). An unsupported pose is refused
+ * Support varies by server version (sleeping and swimming need 1.14+). An unsupported pose is refused
  * rather than silently ignored, so `/npc pose` can tell the user instead of leaving them staring
  * at an NPC that did not move.
  */
@@ -20,8 +20,7 @@ class PoseTrait : Trait("pose") {
 
     /** Returns false when this server version cannot render [value]; the pose is left unchanged. */
     fun setPose(value: NPCPose): Boolean {
-        val handler = NMSHandlerFactory.getHandler() ?: return false
-        if (!handler.supportsNpcPose(value)) return false
+        if (!NpcRenderer.supportsPose(value)) return false
 
         pose = value
         apply()
@@ -33,8 +32,7 @@ class PoseTrait : Trait("pose") {
 
     private fun apply() {
         if (!isAttached || !npc.isSpawned()) return
-        val entity = npc.entityUuid ?: return
-        NMSHandlerFactory.getHandler()?.setNpcPose(entity, pose)
+        NpcRenderer.updateMetadata(npc)
     }
 
     override fun save(section: ConfigurationSection) {

@@ -2,9 +2,10 @@ package me.jordanfails.unify.npc.trait
 
 import me.jordanfails.unify.npc.UnifyNPC
 import org.bukkit.configuration.ConfigurationSection
+import org.bukkit.entity.Player
 
 /**
- * A pluggable, persisted unit of NPC behaviour.
+ * A pluggable, persisted unit of NPC behavior.
  *
  * Traits are how an NPC gains capabilities without [UnifyNPC] growing a field per feature. Each
  * trait owns its own state, its own persistence, and its own reaction to the NPC's lifecycle.
@@ -36,6 +37,9 @@ abstract class Trait(val name: String) {
     /** Called every time the NPC's body is (re)created. Push initial state to the body here. */
     open fun onSpawn() {}
 
+    /** Called after the NPC is teleported while spawned. Move anything that follows the body here. */
+    open fun onMove() {}
+
     /** Called before the NPC's body goes away. Release per-body state here, not per-NPC state. */
     open fun onDespawn() {}
 
@@ -46,19 +50,17 @@ abstract class Trait(val name: String) {
      * Called when a player right-clicks the NPC, after [me.jordanfails.unify.npc.event.NPCRightClickEvent]
      * has been fired and not cancelled. Clicks are already debounced per player.
      */
-    open fun onRightClick(player: org.bukkit.entity.Player) {}
+    open fun onRightClick(player: Player) {}
 
     /** Called when a player left-clicks the NPC. Damage is cancelled before this runs. */
-    open fun onLeftClick(player: org.bukkit.entity.Player) {}
+    open fun onLeftClick(player: Player) {}
 
     /**
-     * Called when a player's ability to see this NPC may have changed — they joined, quit, or
-     * moved between worlds. [canSee] is false when the player can no longer see the NPC.
-     *
-     * Only traits that maintain their own per-viewer state (holograms, per-player packets) need
-     * this; the NPC body itself is handled by the server's entity tracker.
+     * Called when a player starts ([canSee] true) or stops seeing the NPC's body: they walked in or
+     * out of range, changed world, quit, or were hidden with [UnifyNPC.hide] or [UnifyNPC.visibleTo].
+     * Traits that draw something per viewer (holograms) follow the body with this.
      */
-    open fun onViewerUpdate(player: org.bukkit.entity.Player, canSee: Boolean) {}
+    open fun onViewerUpdate(player: Player, canSee: Boolean) {}
 
     /**
      * Called on the main thread while the NPC is spawned, at the registry's tick rate.

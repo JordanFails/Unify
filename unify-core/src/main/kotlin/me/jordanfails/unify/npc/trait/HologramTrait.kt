@@ -2,15 +2,14 @@ package me.jordanfails.unify.npc.trait
 
 import me.jordanfails.unify.UnifyCore
 import me.jordanfails.unify.module.UnifyModule
-import me.jordanfails.unify.hologram.HologramLine
 import me.jordanfails.unify.hologram.UnifyHologram
 import me.jordanfails.unify.npc.NPCRegistry
-import org.bukkit.Bukkit
 import org.bukkit.configuration.ConfigurationSection
 import org.bukkit.entity.Player
 
 /**
- * Renders a stack of text lines above the NPC using a [UnifyHologram].
+ * Renders a stack of text lines above the NPC using a [UnifyHologram]. `{player}` becomes each
+ * viewer's name.
  *
  * The multi-line counterpart to [NameTrait]. Prefer NameTrait for a single static label — this
  * trait costs one hologram (and its backing entities) per NPC.
@@ -44,6 +43,8 @@ class HologramTrait : Trait("hologram") {
 
     override fun onSpawn() = rebuild()
 
+    override fun onMove() = rebuild()
+
     override fun onDespawn() {
         hologram?.removeAll()
         hologram = null
@@ -62,36 +63,20 @@ class HologramTrait : Trait("hologram") {
     private fun rebuild() {
         if (!isAttached || !UnifyCore.instance.modules.isEnabled(UnifyModule.HOLOGRAMS)) return
 
-        val world = npc.location.world
-        if (world == null || lines.isEmpty()) {
+        if (lines.isEmpty()) {
             hologram?.removeAll()
             hologram = null
             return
         }
 
-        val lineObjects = lines.map { HologramLine.Text(it) }
-
-        // Lines stack downwards from the anchor, so the anchor has to rise with the line count to
-        // keep the bottom line just above the NPC's head. Anchoring the top line at a fixed height
-        // instead made every line past the second overlap the NPC, very visible on tall holograms.
-        val stackHeight = (lineObjects.size - 1).coerceAtLeast(0) * LINE_SPACING
+        // Lines stack downwards from the anchor, so the anchor rises with the line count to keep the
+        // bottom line just above the NPC's head.
+        val stackHeight = (lines.size - 1) * LINE_SPACING
         val anchor = npc.location.add(0.0, BASE_HEIGHT + stackHeight, 0.0)
 
-        val existing = hologram
-        if (existing == null) {
-            hologram = UnifyHologram(anchor, lineObjects).also { created ->
-                world.players.forEach { created.addViewer(it) }
-            }
-            return
-        }
-
-        // teleport() persists the hologram, so only pay that cost when the anchor really moved.
-        if (existing.location != anchor) existing.teleport(anchor)
-        existing.lines = lineObjects
-
-        Bukkit.getOnlinePlayers().forEach { viewer ->
-            if (viewer.world == world) existing.addViewer(viewer) else existing.removeViewer(viewer)
-        }
+        val existing = hologram ?: npcHologram(npc, anchor) { lines }.also { hologram = it }
+        existing.teleport(anchor)
+        existing.refresh()
     }
 
     override fun save(section: ConfigurationSection) {
@@ -105,7 +90,7 @@ class HologramTrait : Trait("hologram") {
     companion object {
         private const val BASE_HEIGHT = 2.35
 
-        /** Must match the text-line spacing the NMS hologram renderer uses. */
+        /** Must match the text-line spacing [me.jordanfails.unify.hologram.HologramRenderer] uses. */
         private const val LINE_SPACING = 0.25
     }
 }

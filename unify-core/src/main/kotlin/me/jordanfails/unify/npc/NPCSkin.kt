@@ -26,12 +26,17 @@ data class NPCSkin(
 
         /** An already-encoded texture blob, used verbatim. */
         BASE64,
+
+        /** Each player sees the NPC wearing their own skin. Nothing is resolved or stored. */
+        VIEWER,
     }
 
     companion object {
+        const val VIEWER_SOURCE = "@viewer"
+
         /**
          * Parses the user-facing skin syntax accepted by `/npc skin`:
-         * `<name>`, `url:<textureUrl>`, `base64:<value>[;<signature>]`, or a bare `http(s)://` URL.
+         * `<name>`, `@viewer`, `url:<textureUrl>`, `base64:<value>[;<signature>]`, or a bare `http(s)://` URL.
          *
          * Returns the source pair to hand to [SkinResolver] — not a finished [NPCSkin], since
          * NAME and URL sources both need work that must not happen on the main thread.
@@ -41,6 +46,8 @@ data class NPCSkin(
             if (raw.isEmpty()) return null
 
             return when {
+                raw.equals(VIEWER_SOURCE, ignoreCase = true) -> SourceType.VIEWER to VIEWER_SOURCE
+
                 raw.startsWith("base64:", ignoreCase = true) ->
                     raw.substringAfter(':', "").trim().takeIf { it.isNotEmpty() }?.let { SourceType.BASE64 to it }
 

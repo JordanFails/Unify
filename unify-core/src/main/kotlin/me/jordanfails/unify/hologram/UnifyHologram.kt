@@ -1,7 +1,6 @@
 package me.jordanfails.unify.hologram
 
 import me.jordanfails.unify.module.UnifyModule
-import me.jordanfails.unify.UnifyCore
 import me.jordanfails.unify.utils.checkMainThread
 import org.bukkit.plugin.Plugin
 import org.bukkit.Bukkit
@@ -31,6 +30,14 @@ class UnifyHologram(
     private val viewerLines = mutableMapOf<UUID, List<HologramLine>>()
     private val renderedLines = mutableMapOf<UUID, List<HologramLine>>()
     private var contentProvider: ((Player) -> List<HologramLine>)? = null
+
+    /** Players further than this many blocks away don't get the hologram at all. */
+    var viewDistance: Double = 48.0
+        set(value) {
+            checkMainThread()
+            require(value > 0.0) { "View distance must be positive" }
+            field = value
+        }
 
     /** Zero disables automatic refresh; otherwise measured in server ticks. */
     var updateIntervalTicks: Long = 0L
@@ -125,7 +132,7 @@ class UnifyHologram(
     fun removeViewer(player: Player) {
         checkMainThread()
         if (renderedLines.remove(player.uniqueId) != null) {
-            UnifyCore.instance.nms?.hideHologram(player, this)
+            HologramRenderer.hide(player, this)
         }
         viewers.remove(player.uniqueId)
         viewerLines.remove(player.uniqueId)
@@ -167,21 +174,17 @@ class UnifyHologram(
     fun refresh(player: Player, force: Boolean = false) {
         checkOpen()
         if (!viewers.contains(player.uniqueId)) return
-        val nms = UnifyCore.instance.nms ?: return
         val previous = renderedLines[player.uniqueId]
-        if (!player.isOnline || player.world != location.world) {
-            if (previous != null) nms.hideHologram(player, this)
+        if (!player.isOnline || !inRange(player)) {
+            if (previous != null) HologramRenderer.hide(player, this)
             renderedLines.remove(player.uniqueId)
             return
         }
         val resolved = snapshot(viewerLines[player.uniqueId] ?: contentProvider?.invoke(player) ?: _lines)
         if (!force && previous == resolved) return
-        val changedShape = previous != null &&
-            previous.map { it::class } != resolved.map { it::class }
-        if (changedShape) nms.hideHologram(player, this)
         renderedLines[player.uniqueId] = resolved
-        if (previous == null || changedShape) nms.showHologram(player, this)
-        else nms.updateHologram(player, this)
+        if (previous == null) HologramRenderer.show(player, this)
+        else HologramRenderer.update(player, this)
     }
 
     fun removeAll() {
@@ -215,9 +218,22 @@ class UnifyHologram(
 
     internal fun resetView(player: Player) {
         if (renderedLines.remove(player.uniqueId) != null) {
-            UnifyCore.instance.nms?.hideHologram(player, this)
+            HologramRenderer.hide(player, this)
         }
         refresh(player)
+    }
+
+    /** Shows or hides this hologram for viewers who walked into or out of range. */
+    internal fun updateRange() {
+        for (uuid in viewers.toList()) {
+            val player = Bukkit.getPlayer(uuid) ?: continue
+            if (inRange(player) != renderedLines.containsKey(uuid)) refresh(player)
+        }
+    }
+
+    private fun inRange(player: Player): Boolean {
+        val here = location
+        return player.world == here.world && player.location.distanceSquared(here) <= viewDistance * viewDistance
     }
 
     private fun snapshot(lines: List<HologramLine>): List<HologramLine> = lines.map {

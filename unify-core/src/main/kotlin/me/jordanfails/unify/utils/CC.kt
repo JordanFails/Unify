@@ -241,7 +241,7 @@ object CC {
      * the legacy branch below. The `§x§r§r§g§g§b§b` form it writes instead is
      * the one that branch already emits.
      */
-    private val legacySerializer: LegacyComponentSerializer = LegacyComponentSerializer.builder()
+    internal val legacySerializer: LegacyComponentSerializer = LegacyComponentSerializer.builder()
         .hexColors()
         .useUnusualXRepeatedCharacterHexFormat()
         .build()
@@ -577,11 +577,7 @@ object CC {
         if(NMS_HANDLER!!.getServerVersion().isBelow(ServerVersion.v1_9_R2)) {
             throw IllegalStateException("The Kyori Component API isn't supported on 1.8.8 and below!")
         }
-        return LegacyComponentSerializer.legacy(LegacyComponentSerializer.SECTION_CHAR).deserialize(
-            translate(
-                message
-            )
-        )
+        return UnifyTags.component(translate(message))
             .decoration(TextDecoration.ITALIC, TextDecoration.State.FALSE)
     }
 

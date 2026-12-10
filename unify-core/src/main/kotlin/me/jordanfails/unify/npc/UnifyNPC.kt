@@ -1,19 +1,14 @@
 package me.jordanfails.unify.npc
 
 import me.jordanfails.unify.UnifyCore
-import me.jordanfails.unify.nms.NMSHandlerFactory
 import me.jordanfails.unify.npc.event.NPCDespawnEvent
 import me.jordanfails.unify.npc.event.NPCLeftClickEvent
 import me.jordanfails.unify.npc.event.NPCRightClickEvent
 import me.jordanfails.unify.npc.event.NPCSpawnEvent
-import me.jordanfails.unify.npc.trait.NameTrait
-import me.jordanfails.unify.npc.trait.PoseTrait
-import me.jordanfails.unify.npc.trait.SkinTrait
 import me.jordanfails.unify.npc.trait.Trait
 import me.jordanfails.unify.npc.trait.TraitRegistry
 import org.bukkit.Bukkit
 import org.bukkit.Location
-import org.bukkit.entity.Entity
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.Player
 import java.util.UUID
@@ -22,9 +17,10 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * A single NPC: an identity, a place in the world, and a bag of [Trait]s that give it behaviour.
  *
- * The NPC outlives its body. [uuid] and [id] are stable for the NPC's whole persisted life, while
- * [entityUuid] points at whichever entity currently represents it and changes on every respawn.
- * Anything that needs to remember an NPC across a restart must key on [id], never on [entityUuid].
+ * The body is drawn with packets by [NpcRenderer], so it only exists on the clients of nearby
+ * players. [uuid] and [id] are stable for the NPC's whole persisted life, while [entityUuid] is the
+ * client-side body's UUID and changes on every respawn. Anything that needs to remember an NPC
+ * across a restart must key on [id], never on [entityUuid].
  */
 class UnifyNPC internal constructor(
     val id: String,
@@ -45,16 +41,32 @@ class UnifyNPC internal constructor(
         private set
         get() = field.clone()
 
+    /** Players further than this many blocks away don't get the body at all. Saved with the NPC. */
+    var viewDistance: Double = DEFAULT_VIEW_DISTANCE
+        set(value) {
+            field = value.coerceIn(8.0, 128.0)
+            NPCRegistry.save()
+            NpcRenderer.tick(this)
+        }
+
+    /**
+     * Runtime-only rule for who can see this NPC, checked as players move around. Use it for quest
+     * or rank NPCs: `npc.visibleTo = { it.hasPermission("vip") }`. Not persisted.
+     */
+    var visibleTo: ((Player) -> Boolean)? = null
+        set(value) {
+            field = value
+            NpcRenderer.tick(this)
+        }
+
     private val traits = ConcurrentHashMap<Class<out Trait>, Trait>()
     private val clickCooldowns = ConcurrentHashMap<UUID, Long>()
+    private val hiddenFrom = ConcurrentHashMap.newKeySet<UUID>()
 
-    /** UUID of the live body entity, or null while despawned. */
+    /** UUID of the client-side body, or null while despawned. */
     @Volatile
     var entityUuid: UUID? = null
         private set
-
-    /** Suppresses repeat spawn-failure warnings; reset as soon as a spawn succeeds. */
-    private var spawnFailureLogged = false
 
     /** Runtime-only click handler, not persisted. Set by other plugins via [NPCRegistry.registerAction]. */
     @Volatile
@@ -68,57 +80,27 @@ class UnifyNPC internal constructor(
 
     // ── Lifecycle ───────────────────────────────────────────────────────────
 
-    /** True when a body exists. Since chunks are pinned, this only goes false via [despawn]. */
-    fun isSpawned(): Boolean = entityUuid?.let { findEntity(it) != null } ?: false
+    /** True while the NPC has a body. Players only see it when they're in range. */
+    fun isSpawned(): Boolean = entityUuid != null
 
     /**
-     * Creates the body, pinning its chunk first so the entity cannot be discarded later.
-     *
-     * Despawns any existing body, so this doubles as the rebuild path for entity-type and skin
-     * changes. Returns false when the NMS module could not build the requested type — the NPC
-     * stays registered and despawned rather than being dropped, so a failure is recoverable
-     * without losing the NPC's configuration.
+     * Creates the body, replacing any existing one, so this doubles as the rebuild path for
+     * entity-type changes. Returns false when the world isn't loaded or the type can't be drawn;
+     * the NPC stays registered either way, so nothing about it is lost.
      */
     fun spawn(): Boolean {
         despawn(NPCDespawnEvent.Reason.RESPAWN)
 
-        val world = location.world
-        if (world == null) {
+        if (location.world == null) {
             UnifyCore.instance.logger.warning("NPC '$id' has no loaded world; leaving it despawned.")
             return false
         }
-
-        ChunkPin.pin(id, location)
-
-        val handler = NMSHandlerFactory.getHandler()
-        if (handler == null) {
-            UnifyCore.instance.logger.warning("No NMS handler for this server version; NPC '$id' cannot spawn.")
-            ChunkPin.unpin(id)
+        if (!NpcRenderer.supports(entityType)) {
+            UnifyCore.instance.logger.warning("NPC '$id' can't be drawn as ${entityType.name}; only players and living entities can.")
             return false
         }
 
-        val spawned = handler.spawnNpcEntity(buildSpawnSpec())
-        if (spawned == null) {
-            // Callers retry on a timer (AscendCore's leaderboard re-checks every second), so this
-            // warns once per NPC and stays quiet until something changes. Naming the handler makes
-            // an unsupported entity type on a given version diagnosable from one line.
-            if (!spawnFailureLogged) {
-                spawnFailureLogged = true
-                UnifyCore.instance.logger.warning(
-                    "Failed to spawn NPC '$id' as ${entityType.name} at " +
-                        "${world.name} ${location.blockX}, ${location.blockY}, ${location.blockZ} " +
-                        "(handler: ${handler.javaClass.simpleName}, " +
-                        "supported: ${handler.supportsNpcEntityType(entityType)}). " +
-                        "Further failures for this NPC will not be logged."
-                )
-            }
-            ChunkPin.unpin(id)
-            return false
-        }
-
-        spawnFailureLogged = false
-        entityUuid = spawned
-        NPCRegistry.bindEntity(spawned, this)
+        entityUuid = NpcRenderer.spawn(this)
 
         traits.values.forEach { trait ->
             runCatching { trait.onSpawn() }
@@ -129,9 +111,9 @@ class UnifyNPC internal constructor(
         return true
     }
 
-    /** Removes the body and releases its chunk pin. No-op when already despawned. */
+    /** Removes the body. No-op when already despawned. */
     fun despawn(reason: NPCDespawnEvent.Reason = NPCDespawnEvent.Reason.REQUESTED) {
-        val current = entityUuid ?: return
+        if (entityUuid == null) return
 
         Bukkit.getPluginManager().callEvent(NPCDespawnEvent(this, reason))
 
@@ -140,32 +122,39 @@ class UnifyNPC internal constructor(
                 .onFailure { logTraitFailure(trait, "onDespawn", it) }
         }
 
-        NMSHandlerFactory.getHandler()?.despawnNpcEntity(current)
-        NPCRegistry.unbindEntity(current)
+        NpcRenderer.despawn(this)
         entityUuid = null
         clickCooldowns.clear()
+    }
 
-        // Keep the pin across a respawn: releasing and re-pinning would let the chunk unload in
-        // between, which is exactly the window the old implementation kept losing bodies in.
-        if (reason != NPCDespawnEvent.Reason.RESPAWN) {
-            ChunkPin.unpin(id)
+    /** Moves the NPC. Viewers see it glide there; players who are now out of range stop seeing it. */
+    fun teleport(destination: Location) {
+        location = destination.clone()
+        if (!isSpawned()) return
+        NpcRenderer.teleport(this)
+        traits.values.forEach { trait ->
+            runCatching { trait.onMove() }.onFailure { logTraitFailure(trait, "onMove", it) }
         }
     }
 
-    /** Moves the NPC, transferring the chunk pin to the destination. */
-    fun teleport(destination: Location) {
-        val previous = location
-        location = destination.clone()
+    /** Hides the NPC (and its name and hologram) from [player] until [show] or a restart. */
+    fun hide(player: Player) {
+        hiddenFrom += player.uniqueId
+        NpcRenderer.tick(this)
+    }
 
-        if (isSpawned()) {
-            // Moves this NPC's hold to the destination chunk (releasing the old one if nobody else is there).
-            ChunkPin.pin(id, destination)
-            val moved = entityUuid?.let { NMSHandlerFactory.getHandler()?.teleportNpcEntity(it, destination) } ?: false
-            // A cross-world move cannot be a teleport on most versions — rebuild instead.
-            if (!moved || previous.world != destination.world) {
-                spawn()
-            }
-        }
+    fun show(player: Player) {
+        hiddenFrom -= player.uniqueId
+        NpcRenderer.tick(this)
+    }
+
+    /** Whether [player] is allowed to see this NPC, ignoring distance. */
+    fun canSee(player: Player): Boolean {
+        if (player.uniqueId in hiddenFrom) return false
+        val rule = visibleTo ?: return true
+        return runCatching { rule(player) }
+            .onFailure { UnifyCore.instance.logger.warning("NPC '$id' visibility rule failed: ${it.message}") }
+            .getOrDefault(false)
     }
 
     /** Changes the body's entity type, rebuilding it if spawned. */
@@ -266,15 +255,7 @@ class UnifyNPC internal constructor(
         }
     }
 
-    internal fun isBody(entity: Entity): Boolean = entity.uniqueId == entityUuid
-
-    /**
-     * Tells traits that [player]'s view of this NPC may have changed.
-     *
-     * The body itself needs no help — the server's entity tracker spawns and despawns it for each
-     * player automatically now that it is a normal world entity. This exists for traits that keep
-     * their own per-viewer state, such as [me.jordanfails.unify.npc.trait.HologramTrait].
-     */
+    /** Tells traits that [player] started or stopped seeing the body. Called by [NpcRenderer]. */
     internal fun updateViewer(player: Player, canSee: Boolean) {
         traits.values.forEach { trait ->
             runCatching { trait.onViewerUpdate(player, canSee) }
@@ -283,9 +264,8 @@ class UnifyNPC internal constructor(
     }
 
     /**
-     * Debounces clicks per player. A single right-click can surface as both
-     * PlayerInteractEntityEvent and PlayerInteractAtEntityEvent, so without this every click
-     * would fire the NPC's action twice.
+     * Debounces clicks per player. A single right-click arrives as both an interact and an
+     * interact-at packet, so without this every click would fire the NPC's action twice.
      */
     private fun allowClick(playerUuid: UUID): Boolean {
         val now = System.currentTimeMillis()
@@ -296,26 +276,6 @@ class UnifyNPC internal constructor(
 
     // ── Internals ───────────────────────────────────────────────────────────
 
-    /**
-     * Collects the trait-owned state that has to be present at construction time.
-     *
-     * The skin in particular cannot be applied afterwards on a player body — it lives on the
-     * GameProfile, which is fixed once the entity exists. Name and pose could be pushed by their
-     * traits post-spawn, but including them here avoids a visible tick of default appearance.
-     */
-    private fun buildSpawnSpec(): NPCSpawnSpec {
-        val nameTrait = getTrait(NameTrait::class.java)
-        return NPCSpawnSpec(
-            npcId = id,
-            entityType = entityType,
-            location = location,
-            skin = getTrait(SkinTrait::class.java)?.skin,
-            name = nameTrait?.displayName,
-            nameVisible = nameTrait?.visible ?: false,
-            pose = getTrait(PoseTrait::class.java)?.pose ?: NPCPose.STANDING,
-        )
-    }
-
     private fun logTraitFailure(trait: Trait, hook: String, error: Throwable) {
         UnifyCore.instance.logger.warning(
             "Trait '${trait.name}' on NPC '$id' failed during $hook: ${error.message}"
@@ -324,5 +284,6 @@ class UnifyNPC internal constructor(
 
     companion object {
         private const val CLICK_COOLDOWN_MS = 200L
+        const val DEFAULT_VIEW_DISTANCE = 48.0
     }
 }

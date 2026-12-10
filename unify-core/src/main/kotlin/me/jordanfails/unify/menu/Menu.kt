@@ -1,5 +1,6 @@
 package me.jordanfails.unify.menu
 
+import me.jordanfails.unify.utils.UnifyTags
 import me.jordanfails.unify.plugin.owningPlugin
 import me.jordanfails.unify.plugin.callingPlugin
 import me.jordanfails.unify.menu.style.MenuStyle
@@ -36,7 +37,8 @@ abstract class Menu {
     var buttons: ConcurrentHashMap<Int, Button> = ConcurrentHashMap()
     var autoUpdate: Boolean = false
     var autoUpdateInterval: Long = 10L
-    var updateAllButtons: Boolean = false  // When true, auto-update refreshes ALL buttons, not just animated ones
+    @Deprecated("autoUpdate now refreshes the whole menu from getButtons, so this does nothing.")
+    var updateAllButtons: Boolean = false
     var animated: Boolean = false
     var updateAfterClick: Boolean = false
     var keepBottomMechanics: Boolean = true
@@ -119,7 +121,8 @@ abstract class Menu {
      */
     internal fun renderItem(player: Player, button: Button): ItemStack {
         val item = button.getButtonItem(player)
-        if (button.preserveName || button is InteractiveSlotButton || button.isMoveable() || button.isRemovable() || !item.hasItemMeta()) return item
+        if (button is InteractiveSlotButton || button.isMoveable() || button.isRemovable() || !item.hasItemMeta()) return item
+        if (button.preserveName) return UnifyTags.render(item)
         val meta = item.itemMeta ?: return item
         var changed = false
         if (meta.hasDisplayName()) {
@@ -133,7 +136,7 @@ abstract class Menu {
             if (styled != lore) { meta.lore = styled; changed = true }
         }
         // The button may hand out the same ItemStack every time, so the original is never modified.
-        return if (changed) item.clone().apply { itemMeta = meta } else item
+        return UnifyTags.render(if (changed) item.clone().apply { itemMeta = meta } else item)
     }
 
 
@@ -184,39 +187,32 @@ abstract class Menu {
         } else {
             Bukkit.createInventory(null, type, title)
         }
-        val size = inv.size
-        // Fill background if enabled
-        if (fillBackground) {
-            val filler = backgroundFiller()
-            val item = renderItem(player, filler)
-            for (slot in 0 until size) {
-                buttons[slot] = filler
-                inv.setItem(slot, item)
-            }
-        }
-
-        for ((key, value) in invButtons) {
-            if (key !in 0 until size) {
-                continue
-            }
-
-            buttons[key] = value
-            inv.setItem(key, renderItem(player, value))
-        }
-
-        if (placeholder) {
-            val placeholder = backgroundFiller()
-            val item = renderItem(player, placeholder)
-
-            for (index in 0 until size) {
-                if (invButtons[index] == null) {
-                    buttons[index] = placeholder
-                    inv.setItem(index, item)
-                }
-            }
+        val rendered = IdentityHashMap<Button, ItemStack>()
+        for ((slot, button) in layout(invButtons, inv.size)) {
+            buttons[slot] = button
+            inv.setItem(slot, rendered.getOrPut(button) { renderItem(player, button) })
         }
 
         return inv
+    }
+
+    /** What goes in each slot: the background, then the menu's buttons, then placeholders in the gaps. */
+    private fun layout(invButtons: Map<Int, Button>, size: Int): Map<Int, Button> {
+        val layout = mutableMapOf<Int, Button>()
+        if (fillBackground) {
+            val filler = backgroundFiller()
+            for (slot in 0 until size) layout[slot] = filler
+        }
+        for ((slot, button) in invButtons) {
+            if (slot in 0 until size) layout[slot] = button
+        }
+        if (placeholder) {
+            val filler = backgroundFiller()
+            for (slot in 0 until size) {
+                if (invButtons[slot] == null) layout[slot] = filler
+            }
+        }
+        return layout
     }
 
     fun updateTitle(player: Player, newTitle: String) {
@@ -326,19 +322,34 @@ abstract class Menu {
                 if (currentlyOpenedMenus[player.uniqueId] !== this || closed) return@Runnable
 
                 val inv = player.openInventory.topInventory
+                val fresh = layout(getButtons(player).toMap(), inv.size)
 
                 val now = System.currentTimeMillis()
-                for ((slot, button) in buttons) {
-                    if (slot !in 0 until inv.size) continue
-                    val animate = button.isAnimated() && now - button.lastAnimation >= button.getAnimationInterval() * 50L
-                    if (animate) {
+                for (slot in 0 until inv.size) {
+                    val old = buttons[slot]
+                    // Slots players put items in are theirs; a refresh must never overwrite them.
+                    if (old != null && old.holdsPlayerItems()) continue
+
+                    var button = fresh[slot]
+                    if (button == null) {
+                        if (old != null) {
+                            buttons.remove(slot)
+                            inv.setItem(slot, null)
+                        }
+                        continue
+                    }
+                    if (button.holdsPlayerItems()) continue
+
+                    // A rebuilt animated button would restart its animation, so the running one stays.
+                    if (old != null && old.isAnimated() && old.javaClass == button.javaClass) button = old
+                    buttons[slot] = button
+
+                    if (button.isAnimated() && now - button.lastAnimation >= button.getAnimationInterval() * 50L) {
                         button.preAnimationUpdate()
                         button.lastAnimation = now
                     }
-                    if (updateAllButtons || animate) {
-                        val item = renderItem(player, button)
-                        if (inv.getItem(slot) != item) inv.setItem(slot, item)
-                    }
+                    val item = renderItem(player, button)
+                    if (inv.getItem(slot) != item) inv.setItem(slot, item)
                 }
 
             },
@@ -346,6 +357,8 @@ abstract class Menu {
             getAutoUpdateTicks().coerceAtLeast(1L)
         )
     }
+
+    private fun Button.holdsPlayerItems(): Boolean = this is InteractiveSlotButton || isMoveable() || isRemovable()
 
     private fun stopAutoUpdate(uuid: UUID) {
         autoUpdateTasks.remove(uuid)?.cancel()

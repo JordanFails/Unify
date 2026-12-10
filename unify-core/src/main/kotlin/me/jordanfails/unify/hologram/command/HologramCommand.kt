@@ -2,9 +2,13 @@ package me.jordanfails.unify.hologram.command
 
 import co.aikar.commands.BaseCommand
 import co.aikar.commands.annotation.*
+import com.cryptomorin.xseries.XMaterial
+import me.jordanfails.unify.hologram.HologramLine
 import me.jordanfails.unify.hologram.HologramManager
 import me.jordanfails.unify.hologram.UnifyHologram
 import me.jordanfails.unify.utils.CC
+import me.jordanfails.unify.utils.XSupport
+import org.bukkit.Material
 import org.bukkit.Location
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
@@ -20,6 +24,8 @@ class HologramCommand : BaseCommand() {
         sender.sendMessage(CC.translate("&e/hologram create <id> [text] &7- Create a new hologram"))
         sender.sendMessage(CC.translate("&e/hologram delete <id> &7- Delete a hologram"))
         sender.sendMessage(CC.translate("&e/hologram addline <id> <text> &7- Add a text line"))
+        sender.sendMessage(CC.translate("&e/hologram additem <id> [material] [spin] &7- Add a floating item (or the one you're holding)"))
+        sender.sendMessage(CC.translate("&7Animate text with &f{anim:&aHi|&bHi|&cHi} &7or &f{anim:5:a|b} &7for a 5 tick speed."))
         sender.sendMessage(CC.translate("&e/hologram setline <id> <#> <text> &7- Edit a line"))
         sender.sendMessage(CC.translate("&e/hologram removeline <id> <#> &7- Remove a line"))
         sender.sendMessage(CC.translate("&e/hologram tp <id> [x y z] &7- Move hologram"))
@@ -79,6 +85,30 @@ class HologramCommand : BaseCommand() {
         sender.sendMessage(CC.translate("&aAdded line to hologram '&e$id&a': $text"))
     }
     
+    @Subcommand("additem")
+    @Syntax("<id> [material] [spin]")
+    @CommandCompletion("@holograms @nothing true|false")
+    @Description("Add a floating item line, using the item in your hand if no material is given")
+    fun onAddItem(player: Player, hologram: UnifyHologram, @Optional materialName: String?, @Default("true") spin: Boolean) {
+        val item = if (materialName != null) {
+            val material = XMaterial.matchXMaterial(materialName).orElse(null)
+            if (material == null || !material.isSupported) {
+                player.sendMessage(CC.translate("&cUnknown item '$materialName'."))
+                return
+            }
+            XSupport.resolve(material, amount = 1)
+        } else {
+            @Suppress("DEPRECATION") // the only held-item getter that exists on 1.8
+            player.inventory.itemInHand?.takeIf { it.type != Material.AIR }?.clone()?.apply { amount = 1 }
+        }
+        if (item == null) {
+            player.sendMessage(CC.translate("&cHold an item or name one, e.g. &f/hologram additem ${hologram.getId()} diamond"))
+            return
+        }
+        hologram.addLine(HologramLine.Item(item, spin))
+        player.sendMessage(CC.translate("&aAdded a &f${item.type.name.lowercase()} &aline to '&e${hologram.getId()}&a'."))
+    }
+
     @Subcommand("setline")
     @Syntax("<id> <line#> <text>")
     @CommandCompletion("@holograms")

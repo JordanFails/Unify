@@ -1,20 +1,21 @@
 package me.jordanfails.unify.npc.trait
 
-import me.jordanfails.unify.nms.NMSHandlerFactory
+import me.jordanfails.unify.UnifyCore
+import me.jordanfails.unify.hologram.UnifyHologram
+import me.jordanfails.unify.module.UnifyModule
 import me.jordanfails.unify.npc.NPCRegistry
+import me.jordanfails.unify.npc.NpcRenderer
 import me.jordanfails.unify.utils.CC
 import org.bukkit.configuration.ConfigurationSection
+import org.bukkit.entity.EntityType
+import org.bukkit.entity.Player
 
 /**
- * Renders text on the body's own nameplate.
+ * Renders a single line of text where the NPC's nametag goes. `{player}` becomes each viewer's name.
  *
- * This is the cheap single-line option. It uses the entity's real custom name, so it costs no
- * extra entities and follows the body automatically — but it is limited to one line and sits at a
- * fixed height. Use [HologramTrait] when you need several lines or control over placement.
- *
- * On player-type NPCs the nameplate is driven through a scoreboard team rather than a custom name,
- * since vanilla always renders a player's profile name above its head; the NMS layer handles that
- * difference so this trait does not have to.
+ * Mobs use their own custom name. Player bodies always hide theirs (it would show the random
+ * profile name), so for them the name is a one-line hologram at nametag height. Use
+ * [HologramTrait] for several lines.
  */
 class NameTrait : Trait("name") {
 
@@ -26,9 +27,11 @@ class NameTrait : Trait("name") {
     var visible: Boolean = true
         private set
 
-    /** [displayName] with colour codes translated, ready for the NMS layer. */
+    /** [displayName] with colour codes translated. */
     val formattedName: String?
         get() = displayName?.let { CC.translate(it) }
+
+    private var hologram: UnifyHologram? = null
 
     fun setDisplayName(name: String?) {
         displayName = name?.trim()?.takeIf { it.isNotEmpty() }
@@ -44,10 +47,39 @@ class NameTrait : Trait("name") {
 
     override fun onSpawn() = apply()
 
+    override fun onMove() = apply()
+
+    override fun onDespawn() = removeHologram()
+
+    override fun onRemove() = removeHologram()
+
+    override fun onViewerUpdate(player: Player, canSee: Boolean) {
+        val current = hologram ?: return
+        if (canSee) current.addViewer(player) else current.removeViewer(player)
+    }
+
     private fun apply() {
         if (!isAttached || !npc.isSpawned()) return
-        val entity = npc.entityUuid ?: return
-        NMSHandlerFactory.getHandler()?.setNpcName(entity, formattedName, visible && displayName != null)
+        if (npc.entityType != EntityType.PLAYER) {
+            removeHologram()
+            NpcRenderer.updateMetadata(npc)
+            return
+        }
+
+        if (displayName == null || !visible || !UnifyCore.instance.modules.isEnabled(UnifyModule.HOLOGRAMS)) {
+            removeHologram()
+            return
+        }
+
+        val anchor = npc.location.add(0.0, NAME_HEIGHT, 0.0)
+        val existing = hologram ?: npcHologram(npc, anchor) { listOfNotNull(displayName) }.also { hologram = it }
+        existing.teleport(anchor)
+        existing.refresh()
+    }
+
+    private fun removeHologram() {
+        hologram?.close()
+        hologram = null
     }
 
     override fun save(section: ConfigurationSection) {
@@ -58,5 +90,10 @@ class NameTrait : Trait("name") {
     override fun load(section: ConfigurationSection) {
         displayName = section.getString("display-name")
         visible = if (section.contains("visible")) section.getBoolean("visible") else true
+    }
+
+    companion object {
+        /** Where a player's own nametag would sit. [HologramTrait] stacks above this. */
+        private const val NAME_HEIGHT = 2.1
     }
 }

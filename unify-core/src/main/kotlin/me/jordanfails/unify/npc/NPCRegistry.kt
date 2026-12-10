@@ -3,7 +3,6 @@ package me.jordanfails.unify.npc
 import me.jordanfails.unify.module.UnifyModule
 import me.jordanfails.unify.UnifyCore
 import me.jordanfails.unify.npc.event.NPCDespawnEvent
-import me.jordanfails.unify.npc.trait.ProtectedTrait
 import me.jordanfails.unify.npc.trait.Trait
 import me.jordanfails.unify.npc.trait.TraitRegistry
 import org.bukkit.Bukkit
@@ -17,13 +16,10 @@ import org.bukkit.entity.EntityType
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
-import org.bukkit.event.entity.EntityDamageByEntityEvent
-import org.bukkit.event.entity.EntityDamageEvent
+import com.github.retrooper.packetevents.PacketEvents
 import org.bukkit.event.player.PlayerChangedWorldEvent
-import org.bukkit.event.player.PlayerInteractAtEntityEvent
-import org.bukkit.event.player.PlayerInteractEntityEvent
-import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.event.player.PlayerRespawnEvent
 import org.bukkit.event.world.WorldLoadEvent
 import java.io.File
 import java.nio.file.Files
@@ -34,29 +30,24 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Owns every NPC: creation, lookup, persistence, and the events that drive them.
  *
- * Deliberately much smaller than the NPCManager it replaces. Because NPC bodies now live in pinned
- * chunks as ordinary world entities, the registry no longer has to hunt for bodies that vanished:
- * the per-move NPC scan, the chunk-load rebuild, and the pre-login interception are all gone, and
- * with them the reason those existed.
+ * Bodies are drawn with packets by [NpcRenderer], so there are no server entities to track, pin
+ * or protect. Clicks come in through [NpcClickListener].
  */
 object NPCRegistry : Listener {
 
     /**
-     * Bukkit metadata key set on every NPC body. Other plugins should skip profile and economy
-     * work for entities carrying it.
+     * Bukkit metadata key set on the real bodies [me.jordanfails.unify.nms.NMSHandler.spawnNpcEntity]
+     * creates. Other plugins should skip profile and economy work for entities carrying it.
      */
     const val NPC_METADATA_KEY = "UNIFY_NPC_ID"
 
     /**
      * Ecosystem convention (Citizens et al.), set alongside [NPC_METADATA_KEY] so third-party
-     * plugins that only check for `"NPC"` also ignore our bodies.
+     * plugins that only check for `"NPC"` also ignore those bodies.
      */
     const val LEGACY_NPC_METADATA_KEY = "NPC"
 
     private val npcs = ConcurrentHashMap<String, UnifyNPC>()
-
-    /** Live body UUID to owning NPC. Rebuilt on every spawn; empty entries mean despawned NPCs. */
-    private val entityLookup = ConcurrentHashMap<UUID, UnifyNPC>()
 
     private lateinit var plugin: UnifyCore
     private lateinit var dataFile: File
@@ -84,6 +75,7 @@ object NPCRegistry : Listener {
         TraitRegistry.registerBuiltins()
 
         Bukkit.getPluginManager().registerEvents(this, plugin)
+        PacketEvents.getAPI().eventManager.registerListener(NpcClickListener)
         load()
 
         Bukkit.getScheduler().runTaskTimer(plugin, Runnable { tick() }, TICK_INTERVAL, TICK_INTERVAL)
@@ -92,10 +84,10 @@ object NPCRegistry : Listener {
 
     internal fun disable() {
         flush()
+        PacketEvents.getAPI().eventManager.unregisterListener(NpcClickListener)
         npcs.values.forEach { it.despawn(NPCDespawnEvent.Reason.REQUESTED) }
         npcs.clear()
-        entityLookup.clear()
-        ChunkPin.releaseAll()
+        NpcRenderer.clear()
     }
 
     // ── Lookup ──────────────────────────────────────────────────────────────
@@ -108,31 +100,23 @@ object NPCRegistry : Listener {
 
     fun getAll(): Map<String, UnifyNPC> = npcs.toMap()
 
-    /** The NPC whose live body is [entity], or null if it is not one of ours. */
-    fun getByEntity(entity: Entity): UnifyNPC? = entityLookup[entity.uniqueId]
-
-    /** True when [entity] is an NPC body. */
-    fun isNpc(entity: Entity): Boolean =
-        entityLookup.containsKey(entity.uniqueId) ||
-            entity.hasMetadata(NPC_METADATA_KEY) ||
-            entity.hasMetadata(LEGACY_NPC_METADATA_KEY)
-
-    fun isNpc(uuid: UUID): Boolean = entityLookup.containsKey(uuid)
+    /** The NPC drawn with client-side entity id [entityId], e.g. from an intercepted packet. */
+    fun getByEntityId(entityId: Int): UnifyNPC? = NpcRenderer.byEntityId(entityId)
 
     /**
-     * Kept so existing callers still compile and so third-party plugins have a cheap guard.
-     *
-     * Always false in practice now: NPC bodies are world entities and never enter the server's
-     * player list, which is the whole reason the old synthetic-name and pre-login detection could
-     * be deleted. It stays as a safety net for anything spawning player bodies another way.
+     * True when [entity] is a real NPC body: one made with
+     * [me.jordanfails.unify.nms.NMSHandler.spawnNpcEntity], or by another NPC plugin. Registry NPCs
+     * are packet-only and never appear as Bukkit entities.
      */
+    fun isNpc(entity: Entity): Boolean =
+        entity.hasMetadata(NPC_METADATA_KEY) || entity.hasMetadata(LEGACY_NPC_METADATA_KEY)
+
+    /** True when [uuid] is a registry NPC's body. */
+    fun isNpc(uuid: UUID): Boolean = npcs.values.any { it.entityUuid == uuid }
+
     fun isNpc(player: Player): Boolean = isNpc(player as Entity)
 
-    /**
-     * Every online player. NPC bodies are no longer in this list, so this is now just
-     * [Bukkit.getOnlinePlayers] — retained because callers across the plugin already use it and it
-     * documents the intent at each call site.
-     */
+    /** Every online player that isn't a real NPC body. */
     fun realOnlinePlayers(): Collection<Player> = Bukkit.getOnlinePlayers().filterNot { isNpc(it) }
 
     // ── Mutation ────────────────────────────────────────────────────────────
@@ -213,20 +197,10 @@ object NPCRegistry : Listener {
     private fun ConfigurationSection.toMap(): Map<String, Any?> =
         getValues(false).mapValues { (_, value) -> if (value is ConfigurationSection) value.toMap() else value }
 
-    // ── Body binding, called by UnifyNPC ────────────────────────────────────
-
-    internal fun bindEntity(entityUuid: UUID, npc: UnifyNPC) {
-        entityLookup.entries.removeIf { it.value === npc }
-        entityLookup[entityUuid] = npc
-    }
-
-    internal fun unbindEntity(entityUuid: UUID) {
-        entityLookup.remove(entityUuid)
-    }
-
     // ── Ticking ─────────────────────────────────────────────────────────────
 
     private fun tick() {
+        NpcRenderer.tick()
         for (npc in npcs.values) {
             if (npc.entityUuid == null) continue
             npc.tick()
@@ -257,6 +231,7 @@ object NPCRegistry : Listener {
                 val path = "npcs.$id"
                 config.set("$path.uuid", npc.uuid.toString())
                 config.set("$path.entity-type", npc.entityType.name)
+                if (npc.viewDistance != UnifyNPC.DEFAULT_VIEW_DISTANCE) config.set("$path.view-distance", npc.viewDistance)
 
                 val location = npc.location
                 config.set("$path.location.world", location.world?.name)
@@ -326,7 +301,6 @@ object NPCRegistry : Listener {
         val actions = npcs.mapValues { it.value.runtimeAction }
         npcs.values.forEach { it.despawn(NPCDespawnEvent.Reason.REQUESTED) }
         npcs.clear()
-        entityLookup.clear()
         unloaded.clear()
 
         val section = config.getConfigurationSection("npcs")
@@ -375,6 +349,7 @@ object NPCRegistry : Listener {
             ?: UUID.randomUUID()
 
         val npc = UnifyNPC(id.lowercase(), uuid, entityType, location)
+        if (config.contains("$path.view-distance")) npc.viewDistance = config.getDouble("$path.view-distance")
 
         // Traits are loaded and attached before the first spawn so the spawn spec already carries
         // skin, name and pose — otherwise the NPC appears in its default form for a tick.
@@ -400,63 +375,23 @@ object NPCRegistry : Listener {
 
     // ── Events ──────────────────────────────────────────────────────────────
 
-    @EventHandler(ignoreCancelled = true)
-    fun onInteract(event: PlayerInteractEntityEvent) {
-        val npc = entityLookup[event.rightClicked.uniqueId] ?: return
-        event.isCancelled = true
-        npc.handleRightClick(event.player)
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    fun onInteractAt(event: PlayerInteractAtEntityEvent) {
-        val npc = entityLookup[event.rightClicked.uniqueId] ?: return
-        event.isCancelled = true
-        npc.handleRightClick(event.player)
-    }
-
-    /**
-     * Blocks damage to protected NPCs. Unprotected ones take damage normally, which is the point
-     * of [ProtectedTrait] being toggleable.
-     */
-    @EventHandler(ignoreCancelled = true)
-    fun onDamage(event: EntityDamageEvent) {
-        val npc = entityLookup[event.entity.uniqueId] ?: return
-        if (npc.getTrait(ProtectedTrait::class.java)?.isProtected != false) {
-            event.isCancelled = true
-        }
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    fun onDamageByEntity(event: EntityDamageByEntityEvent) {
-        val npc = entityLookup[event.entity.uniqueId] ?: return
-        val player = event.damager as? Player ?: return
-
-        if (npc.getTrait(ProtectedTrait::class.java)?.isProtected != false) {
-            event.isCancelled = true
-        }
-        npc.handleLeftClick(player)
-    }
-
-    @EventHandler
-    fun onJoin(event: PlayerJoinEvent) {
-        val player = event.player
-        // The entity tracker sends the bodies; only traits with their own per-viewer state need
-        // telling. Delayed a few ticks so the client has finished loading its chunks first.
-        Bukkit.getScheduler().runTaskLater(plugin, Runnable {
-            if (!player.isOnline) return@Runnable
-            npcs.values.forEach { it.updateViewer(player, it.location.world == player.world) }
-        }, VIEWER_SYNC_DELAY)
-    }
-
+    // Joining players get bodies (and traits hear about them) on the renderer's next tick.
     @EventHandler
     fun onQuit(event: PlayerQuitEvent) {
-        npcs.values.forEach { it.updateViewer(event.player, false) }
+        NpcRenderer.forget(event.player)
     }
 
     @EventHandler
     fun onWorldChange(event: PlayerChangedWorldEvent) {
-        val player = event.player
-        npcs.values.forEach { it.updateViewer(player, it.location.world == player.world) }
+        NpcRenderer.resetViewer(event.player)
+    }
+
+    // Respawning clears every entity on the client, bodies included.
+    @EventHandler
+    fun onRespawn(event: PlayerRespawnEvent) {
+        Bukkit.getScheduler().runTaskLater(plugin, Runnable {
+            if (event.player.isOnline) NpcRenderer.resetViewer(event.player)
+        }, VIEWER_SYNC_DELAY)
     }
 
     private const val STORAGE_VERSION = 2

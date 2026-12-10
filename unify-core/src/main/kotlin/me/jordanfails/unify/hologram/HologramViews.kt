@@ -1,5 +1,6 @@
 package me.jordanfails.unify.hologram
 
+import com.github.retrooper.packetevents.PacketEvents
 import me.jordanfails.unify.UnifyCore
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
@@ -17,6 +18,7 @@ internal object HologramViews : Listener {
     private val live = mutableMapOf<UUID, WeakReference<UnifyHologram>>()
     private val owned = mutableMapOf<UUID, Pair<Plugin, UnifyHologram>>()
     private var task: BukkitTask? = null
+    private const val RANGE_CHECK_TICKS = 10L
 
     fun track(hologram: UnifyHologram) {
         live[hologram.uuid] = WeakReference(hologram)
@@ -38,9 +40,13 @@ internal object HologramViews : Listener {
 
     internal fun enable(plugin: UnifyCore) {
         plugin.server.pluginManager.registerEvents(this, plugin)
+        PacketEvents.getAPI().eventManager.registerListener(ClickableHolograms)
         var tick = 0L
         task = plugin.server.scheduler.runTaskTimer(plugin, Runnable {
             tick++
+            HologramRenderer.animate()
+            ClickableHolograms.tick()
+            if (tick % RANGE_CHECK_TICKS == 0L) all().forEach { it.updateRange() }
             all().filter { it.updateIntervalTicks > 0L && tick % it.updateIntervalTicks == 0L }
                 .forEach { hologram ->
                     try {
@@ -55,6 +61,8 @@ internal object HologramViews : Listener {
     internal fun disable() {
         task?.cancel()
         task = null
+        PacketEvents.getAPI().eventManager.unregisterListener(ClickableHolograms)
+        ClickableHolograms.closeAll()
         all().forEach { it.close() }
         live.clear()
         owned.clear()
@@ -63,22 +71,28 @@ internal object HologramViews : Listener {
     @EventHandler
     fun onQuit(event: PlayerQuitEvent) {
         all().forEach { it.removeViewer(event.player) }
+        HologramRenderer.forget(event.player)
+        ClickableHolograms.forget(event.player)
     }
 
     @EventHandler
     fun onWorldChange(event: PlayerChangedWorldEvent) {
         all().forEach { it.refresh(event.player, force = true) }
+        ClickableHolograms.resetView(event.player)
     }
 
     @EventHandler
     fun onRespawn(event: PlayerRespawnEvent) {
         UnifyCore.instance.server.scheduler.runTaskLater(UnifyCore.instance, Runnable {
-            if (event.player.isOnline) all().forEach { it.resetView(event.player) }
+            if (!event.player.isOnline) return@Runnable
+            all().forEach { it.resetView(event.player) }
+            ClickableHolograms.resetView(event.player)
         }, 2L)
     }
 
     @EventHandler
     fun onPluginDisable(event: PluginDisableEvent) {
         owned.values.toList().filter { it.first === event.plugin }.forEach { it.second.close() }
+        ClickableHolograms.closeOwnedBy(event.plugin)
     }
 }

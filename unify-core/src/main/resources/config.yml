@@ -11,6 +11,14 @@ modules:
   npcs: true
   requests: true
   world-previews: true
+  visuals: true
+
+network:
+  # Shown by plugins so staff know which server something happened on. Use a short name like "factions" or "hub".
+  server-name: "server"
+  # Every server with the same Redis URI shares packets (staff chat, punishments, broadcasts, and so on).
+  # Leave blank to keep them on this server. Example: redis://:password@localhost:6379
+  redis-uri: ""
 
 # Every display below also runs whenever another plugin registers a provider for it.
 # The "enabled" flags only turn on Unify's own config-driven display, so a fresh install changes nothing.

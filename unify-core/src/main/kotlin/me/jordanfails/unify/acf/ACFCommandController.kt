@@ -5,8 +5,9 @@ import me.jordanfails.unify.acf.context.HologramContextResolver
 import me.jordanfails.unify.acf.context.NPCContextResolver
 import me.jordanfails.unify.hologram.HologramManager
 import me.jordanfails.unify.hologram.UnifyHologram
-import me.jordanfails.unify.nms.NMSHandlerFactory
+import me.jordanfails.unify.npc.NpcRenderer
 import me.jordanfails.unify.npc.NPCRegistry
+import me.jordanfails.unify.npc.trait.ParticleColors
 import me.jordanfails.unify.plugin.UnifyPlugins
 import co.aikar.commands.PaperCommandManager
 import org.bukkit.entity.EntityType
@@ -38,10 +39,10 @@ object ACFCommandController {
      * and current.
      */
     private fun registerCompletions(manager: PaperCommandManager) {
+        manager.commandCompletions.registerCompletion("npcParticleColors") { ParticleColors.names.sorted() }
         manager.commandCompletions.registerCompletion("entityTypes") {
-            val handler = NMSHandlerFactory.getHandler()
             EntityType.values()
-                .filter { it.isSpawnable && (handler == null || handler.supportsNpcEntityType(it)) }
+                .filter { it.isSpawnable && NpcRenderer.supports(it) }
                 .map { it.name.lowercase() }
                 .sorted()
         }

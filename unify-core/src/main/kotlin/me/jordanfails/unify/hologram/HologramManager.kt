@@ -13,6 +13,7 @@ import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.event.world.WorldLoadEvent
+import org.bukkit.inventory.ItemStack
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -134,8 +135,11 @@ object HologramManager : Listener {
                 config.set("$path.location.x", hologram.location.x)
                 config.set("$path.location.y", hologram.location.y)
                 config.set("$path.location.z", hologram.location.z)
-                val linesList = hologram.lines.filterIsInstance<HologramLine.Text>().map { line ->
-                    mapOf("type" to "text", "content" to line.text)
+                val linesList = hologram.lines.map { line ->
+                    when (line) {
+                        is HologramLine.Text -> mapOf("type" to "text", "content" to line.text)
+                        is HologramLine.Item -> mapOf("type" to "item", "item" to line.itemStack, "spin" to line.spin)
+                    }
                 }
                 config.set("$path.lines", linesList)
             }
@@ -194,8 +198,11 @@ object HologramManager : Listener {
             config.getDouble("$path.location.z"),
         )
         val lines = config.getMapList("$path.lines").mapNotNull { line ->
-            if (line["type"] != "text") return@mapNotNull null // item lines are no longer supported
-            HologramLine.Text((line["content"] as? String) ?: (line["contains"] as? String) ?: "")
+            when (line["type"]) {
+                "text" -> HologramLine.Text((line["content"] as? String) ?: (line["contains"] as? String) ?: "")
+                "item" -> (line["item"] as? ItemStack)?.let { HologramLine.Item(it, line["spin"] as? Boolean ?: true) }
+                else -> null
+            }
         }
         return UnifyHologram(location, lines)
     }

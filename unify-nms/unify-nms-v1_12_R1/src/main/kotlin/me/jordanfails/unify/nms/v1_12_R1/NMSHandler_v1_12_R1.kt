@@ -110,7 +110,6 @@ class NMSHandler_v1_12_R1 : NMSHandler {
         }
     }
 
-
     override fun openMenuInventory(player: Player, inventory: Inventory, title: String) {
         if (inventory.type != InventoryType.CHEST) {
             player.openInventory(inventory)
@@ -243,15 +242,6 @@ class NMSHandler_v1_12_R1 : NMSHandler {
             // Custom titles not supported pre-1.14
         }
     }
-
-
-
-
-
-
-
-
-
 
     private fun getTeamName(target: Player): String {
         return "nt_${target.name.take(12)}"
@@ -483,139 +473,7 @@ class NMSHandler_v1_12_R1 : NMSHandler {
         }
     }
     
-    // --- Hologram Implementation (1.12 uses NMS ArmorStands) ---
-    private val playerHologramEntities = mutableMapOf<UUID, MutableMap<UUID, List<Int>>>()
     private var entityIdCounter = 1000000
-    
-    override fun showHologram(player: Player, hologram: UnifyHologram) {
-        spawnHologram(player, hologram)
-    }
-    
-    override fun hideHologram(player: Player, hologram: UnifyHologram) {
-        val entityIds = playerHologramEntities[player.uniqueId]?.remove(hologram.uuid) ?: return
-        if (entityIds.isNotEmpty()) {
-            val destroyPacket = PacketPlayOutEntityDestroy(*entityIds.toIntArray())
-            (player as CraftPlayer).handle.playerConnection.sendPacket(destroyPacket)
-        }
-    }
-    
-    override fun updateHologram(player: Player, hologram: UnifyHologram) {
-        val currentIds = playerHologramEntities[player.uniqueId]?.get(hologram.uuid)
-        if (currentIds != null && currentIds.size == hologram.getLines(player).size) {
-            updateHologramLines(player, hologram, currentIds)
-        } else {
-            hideHologram(player, hologram)
-            spawnHologram(player, hologram)
-        }
-    }
-    
-    private fun spawnHologram(player: Player, hologram: UnifyHologram) {
-        try {
-            val lines = hologram.getLines(player)
-            val entityIds = mutableListOf<Int>()
-            var currentY = hologram.location.y
-            
-            val world = (player.world as CraftWorld).handle
-            val connection = (player as CraftPlayer).handle.playerConnection
-            
-            for (line in lines) {
-                val entityId = entityIdCounter++
-                entityIds.add(entityId)
-                
-                when (line) {
-                    is HologramLine.Text -> {
-                        val armorStand = EntityArmorStand(world)
-                        setEntityId(armorStand, entityId)
-                        armorStand.setLocation(hologram.location.x, currentY, hologram.location.z, 0f, 0f)
-                        armorStand.customName = me.jordanfails.unify.utils.CC.translate(line.text)
-                        armorStand.customNameVisible = true
-                        armorStand.isInvisible = true
-                        armorStand.isNoGravity = true
-                        armorStand.isSmall = true
-                        armorStand.isMarker = true
-                        
-                        val spawnPacket = PacketPlayOutSpawnEntityLiving(armorStand)
-                        connection.sendPacket(spawnPacket)
-                        
-                        val metaPacket = PacketPlayOutEntityMetadata(entityId, armorStand.dataWatcher, true)
-                        connection.sendPacket(metaPacket)
-                        currentY -= 0.25
-                    }
-                    is HologramLine.Item -> {
-                        val nmsItem = CraftItemStack.asNMSCopy(line.itemStack)
-                        val itemEntity = EntityItem(world, hologram.location.x, currentY, hologram.location.z, nmsItem)
-                        setEntityId(itemEntity, entityId)
-                        itemEntity.setNoGravity(true)
-                        
-                        val spawnPacket = PacketPlayOutSpawnEntity(itemEntity, 2)
-                        connection.sendPacket(spawnPacket)
-                        
-                        val metaPacket = PacketPlayOutEntityMetadata(entityId, itemEntity.dataWatcher, true)
-                        connection.sendPacket(metaPacket)
-                        currentY -= 0.5
-                    }
-                }
-            }
-            playerHologramEntities.getOrPut(player.uniqueId) { mutableMapOf() }[hologram.uuid] = entityIds
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-    }
-    
-    private fun updateHologramLines(player: Player, hologram: UnifyHologram, entityIds: List<Int>) {
-        try {
-            val lines = hologram.getLines(player)
-            var currentY = hologram.location.y
-            val world = (player.world as CraftWorld).handle
-            val connection = (player as CraftPlayer).handle.playerConnection
-            
-            for (i in lines.indices) {
-                val entityId = entityIds[i]
-                val line = lines[i]
-                
-                when (line) {
-                    is HologramLine.Text -> {
-                        val armorStand = EntityArmorStand(world)
-                        setEntityId(armorStand, entityId)
-                        armorStand.setLocation(hologram.location.x, currentY, hologram.location.z, 0f, 0f)
-                        armorStand.customName = me.jordanfails.unify.utils.CC.translate(line.text)
-                        armorStand.customNameVisible = true
-                        armorStand.isInvisible = true
-                        // Must match spawnHologram exactly: a flag missing here changes the
-                        // nameplate offset (small) or lets the client apply gravity, so the line
-                        // shifts and drifts on the first update.
-                        armorStand.isNoGravity = true
-                        armorStand.isSmall = true
-                        armorStand.isMarker = true
-                        
-                        val metaPacket = PacketPlayOutEntityMetadata(entityId, armorStand.dataWatcher, true)
-                        connection.sendPacket(metaPacket)
-                        
-                        val teleportPacket = PacketPlayOutEntityTeleport(armorStand)
-                        connection.sendPacket(teleportPacket)
-                        currentY -= 0.25
-                    }
-                    is HologramLine.Item -> {
-                        val nmsItem = CraftItemStack.asNMSCopy(line.itemStack)
-                        val itemEntity = EntityItem(world, hologram.location.x, currentY, hologram.location.z, nmsItem)
-                        setEntityId(itemEntity, entityId)
-                        itemEntity.setNoGravity(true)
-                        
-                        val metaPacket = PacketPlayOutEntityMetadata(entityId, itemEntity.dataWatcher, true)
-                        connection.sendPacket(metaPacket)
-                        
-                        val teleportPacket = PacketPlayOutEntityTeleport(itemEntity)
-                        connection.sendPacket(teleportPacket)
-                        currentY -= 0.5
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            hideHologram(player, hologram)
-            spawnHologram(player, hologram)
-        }
-    }
     
     private fun setEntityId(entity: Entity, id: Int) {
         try {

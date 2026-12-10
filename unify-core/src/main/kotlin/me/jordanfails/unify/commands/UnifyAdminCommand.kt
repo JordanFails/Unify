@@ -121,10 +121,12 @@ class UnifyAdminCommand : BaseCommand() {
                 sender.sendMessage(CC.translate("&aReloaded boss bar system."))
             }
             "hologram", "holograms", "holo" -> {
+                if (!UnifyModule.HOLOGRAMS.isEnabled) return sender.sendMessage(CC.translate("&cHolograms are disabled. Check the startup log for why."))
                 HologramManager.load()
                 sender.sendMessage(CC.translate("&aReloaded holograms from disk."))
             }
             "npc", "npcs" -> {
+                if (!UnifyModule.NPCS.isEnabled) return sender.sendMessage(CC.translate("&cNPCs are disabled. Check the startup log for why."))
                 NPCRegistry.load()
                 sender.sendMessage(CC.translate("&aReloaded NPCs from disk."))
             }
@@ -143,7 +145,11 @@ class UnifyAdminCommand : BaseCommand() {
         for (module in UnifyModule.entries) {
             val active = plugin.modules.isEnabled(module)
             val configured = plugin.config.getBoolean("modules.${module.key}", true)
-            val pending = if (active != configured) " &e(restart pending)" else ""
+            val pending = when {
+                module in plugin.modules.missingPacketEvents -> " &e(needs PacketEvents)"
+                active != configured -> " &e(restart pending)"
+                else -> ""
+            }
             sender.sendMessage(CC.translate("&7${module.key}: ${if (active) "&aenabled" else "&cdisabled"}$pending"))
         }
     }

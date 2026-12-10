@@ -1,7 +1,6 @@
 package me.jordanfails.unify.nms
 
 import me.jordanfails.unify.bossbar.UnifyBossBar
-import me.jordanfails.unify.hologram.UnifyHologram
 import me.jordanfails.unify.menu.anvil.AnvilHandle
 import me.jordanfails.unify.screen.Screen
 import me.jordanfails.unify.npc.BukkitNpcBody
@@ -166,22 +165,6 @@ interface NMSHandler {
      * Update a boss bar for a player (title, progress, color, style).
      */
     fun updateBossBar(player: Player, bossBar: UnifyBossBar)
-    
-    // --- Hologram API ---
-    /**
-     * Show a hologram to a player.
-     */
-    fun showHologram(player: Player, hologram: UnifyHologram)
-    
-    /**
-     * Hide a hologram from a player.
-     */
-    fun hideHologram(player: Player, hologram: UnifyHologram)
-    
-    /**
-     * Update a hologram for a player (text, lines, location).
-     */
-    fun updateHologram(player: Player, hologram: UnifyHologram)
     
     /**
      * Sends a tab list header and footer to a player.

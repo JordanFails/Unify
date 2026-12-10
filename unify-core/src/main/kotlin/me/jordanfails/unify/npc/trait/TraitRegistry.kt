@@ -64,5 +64,6 @@ object TraitRegistry {
         register("equipment", EquipmentTrait::class.java) { EquipmentTrait() }
         register("protected", ProtectedTrait::class.java) { ProtectedTrait() }
         register("pose", PoseTrait::class.java) { PoseTrait() }
+        register("particles", ParticleTrait::class.java) { ParticleTrait() }
     }
 }
