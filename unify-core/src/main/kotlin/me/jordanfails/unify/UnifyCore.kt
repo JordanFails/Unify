@@ -97,7 +97,7 @@ class UnifyCore : JavaPlugin() {
             setupHolograms()
             HologramViews.enable(this)
         }
-        modules.ifEnabled(UnifyModule.NPCS) { setupNPCs() }
+        if (UnifyModule.NPCS.isAvailable) setupNPCs()
         modules.ifEnabled(UnifyModule.REQUESTS) { PlayerRequests.enable(this) }
         modules.ifEnabled(UnifyModule.WORLD_PREVIEWS) { WorldPreviews.enable(this) }
         modules.ifEnabled(UnifyModule.VISUALS) { VisualEffects.enable(this) }
@@ -127,7 +127,7 @@ class UnifyCore : JavaPlugin() {
             BossBarHandler.clearAll()
             BossBarManager.disable()
         }
-        modules.ifEnabled(UnifyModule.NPCS) { NPCRegistry.disable() }
+        NPCRegistry.disable()
         modules.ifEnabled(UnifyModule.HOLOGRAMS) { HologramManager.disable() }
         UnifyMongo.closeAll()
         UnifyRedis.closeAll()
@@ -175,7 +175,8 @@ class UnifyCore : JavaPlugin() {
     }
 
     private fun setupNPCs() {
-        NPCRegistry.enable(this)
+        // Switched off, plugins still get NPCs but nothing is read from or written to npcs.yml
+        NPCRegistry.enable(this, persistent = modules.isEnabled(UnifyModule.NPCS))
     }
 
     private fun setupScoreboards() {

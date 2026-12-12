@@ -67,22 +67,29 @@ object NPCRegistry : Listener {
     // Raw records for NPCs that couldn't load (usually their world isn't loaded yet), keyed by id.
     private val unloaded = LinkedHashMap<String, Map<String, Any?>>()
 
-    internal fun enable(plugin: UnifyCore) {
+    private var started = false
+    private var persistent = true
+
+    internal fun enable(plugin: UnifyCore, persistent: Boolean) {
         this.plugin = plugin
         this.dataFile = File(plugin.dataFolder, "npcs.yml")
+        this.persistent = persistent
+        started = true
 
         // Traits must be resolvable before any NPC is read off disk.
         TraitRegistry.registerBuiltins()
 
         Bukkit.getPluginManager().registerEvents(this, plugin)
         PacketEvents.getAPI().eventManager.registerListener(NpcClickListener)
-        load()
+        if (persistent) load()
 
         Bukkit.getScheduler().runTaskTimer(plugin, Runnable { tick() }, TICK_INTERVAL, TICK_INTERVAL)
         Bukkit.getScheduler().runTaskTimer(plugin, Runnable { flush() }, FLUSH_INTERVAL, FLUSH_INTERVAL)
     }
 
     internal fun disable() {
+        if (!started) return
+        started = false
         flush()
         PacketEvents.getAPI().eventManager.unregisterListener(NpcClickListener)
         npcs.values.forEach { it.despawn(NPCDespawnEvent.Reason.REQUESTED) }
@@ -219,7 +226,7 @@ object NPCRegistry : Listener {
      * write never truncates the real one, and stays dirty on failure so the next flush retries.
      */
     fun flush() {
-        if (!dirty || readOnly) return
+        if (!dirty || readOnly || !persistent) return
 
         try {
             dataFile.parentFile?.mkdirs()
@@ -276,6 +283,7 @@ object NPCRegistry : Listener {
      * until it's fixed, so a mistake in the file can never wipe it.
      */
     fun load() {
+        if (!persistent) return
         flush()
         val config = YamlConfiguration()
         if (dataFile.exists()) {

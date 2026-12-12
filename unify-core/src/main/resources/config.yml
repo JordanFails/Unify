@@ -8,6 +8,7 @@ modules:
   bossbar: true
   menus: true
   holograms: true
+  # Off removes /npc and npcs.yml. NPCs other plugins make still work.
   npcs: true
   requests: true
   world-previews: true
