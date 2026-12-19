@@ -587,7 +587,8 @@ abstract class InteractiveMenu : Menu {
     fun shiftClickInto(player: Player, item: ItemStack, notifyReject: Boolean = true): ItemStack? {
         val originalAmount = item.amount
         var remaining: ItemStack? = item.clone()
-        val inputSlots = (getInteractiveSlots() + getInputOnlySlots()).sorted()
+        // Top up existing stacks before using empty slots, same as vanilla
+        val inputSlots = (getInteractiveSlots() + getInputOnlySlots()).sorted().sortedBy { !hasItem(it) }
         for (slot in inputSlots) {
             if (remaining == null) break
             remaining = placeIntoSlot(player, slot, remaining)
