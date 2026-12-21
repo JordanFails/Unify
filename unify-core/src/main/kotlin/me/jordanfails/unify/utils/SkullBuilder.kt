@@ -21,6 +21,7 @@ class SkullBuilder {
     private var base64: String? = null
     private var uuid: UUID? = null
     private var name: String? = null
+    private var profileWriter: ((SkullMeta) -> Unit)? = null
     private var type: SkullType? = null
 
     fun usePlayer(player: Player) = apply { uuid = player.uniqueId; name = player.name; type = SkullType.UUID }
@@ -28,6 +29,15 @@ class SkullBuilder {
     fun usePlayer(name: String) = apply { this.name = name; type = SkullType.NAME }
     fun useBase64(base64: String) = apply { this.base64 = base64; type = SkullType.BASE64 }
     fun useUUID(uuid: UUID) = apply { this.uuid = uuid; type = SkullType.UUID }
+
+    /**
+     * Apply a cached profile without resolving an owner. Leave the meta unchanged on a cache miss.
+     * The caller supplies the platform-specific setter so legacy servers need no Paper classes.
+     */
+    fun useProfile(writer: (SkullMeta) -> Unit) = apply {
+        profileWriter = writer
+        type = SkullType.PROFILE
+    }
 
     fun useURL(url: String) = apply {
         base64 = Base64.getEncoder().encodeToString(
@@ -41,6 +51,11 @@ class SkullBuilder {
             ?: ItemStack(XMaterial.PLAYER_HEAD.parseMaterial()!!)
 
         when (type) {
+            SkullType.PROFILE -> {
+                val meta = item.itemMeta as? SkullMeta ?: return item
+                profileWriter?.invoke(meta)
+                item.itemMeta = meta
+            }
             SkullType.BASE64 -> base64?.let { applyTexture(item, it) }
             SkullType.UUID -> applyOwner(item, uuid, name)
             SkullType.NAME -> applyOwner(item, ownerName = name)
@@ -136,5 +151,5 @@ class SkullBuilder {
         return result as? Boolean ?: true
     }
 
-    private enum class SkullType { BASE64, UUID, NAME }
+    private enum class SkullType { BASE64, UUID, NAME, PROFILE }
 }
