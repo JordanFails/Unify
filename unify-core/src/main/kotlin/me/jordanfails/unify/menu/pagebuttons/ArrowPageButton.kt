@@ -1,7 +1,9 @@
 package me.jordanfails.unify.menu.pagebuttons
 
 import com.cryptomorin.xseries.XMaterial
+import me.jordanfails.unify.config.UnifyConfig
 import me.jordanfails.unify.menu.Button
+import me.jordanfails.unify.menu.listener.ResourcePackTracker
 import me.jordanfails.unify.menu.pagination.PaginatedMenu
 import me.jordanfails.unify.menu.pagination.ViewAllPagesMenu
 import me.jordanfails.unify.nms.LegacyColorDataType
@@ -46,10 +48,11 @@ class ArrowPageButton(private val mod: Int, private val menu: PaginatedMenu) : B
             }
         }
 
+        val (left, right) = arrows(player)
         return if (mod > 0) {
-            CC.translate("&aNext Page ->")
+            CC.translate("&aNext Page $right")
         } else {
-            CC.translate("&c<- Previous Page")
+            CC.translate("$left &cPrevious Page")
         }
     }
 
@@ -79,5 +82,12 @@ class ArrowPageButton(private val mod: Int, private val menu: PaginatedMenu) : B
             .name(CC.translate(getName(player)))
             .lore(getDescription(player))
             .build()
+    }
+
+    private fun arrows(player: Player): Pair<String, String> {
+        val left = UnifyConfig.Menus.packArrowLeft.get()
+        val right = UnifyConfig.Menus.packArrowRight.get()
+        if (left.isEmpty() || right.isEmpty() || !ResourcePackTracker.hasPack(player)) return "&c<-" to "&a->"
+        return left to right
     }
 }

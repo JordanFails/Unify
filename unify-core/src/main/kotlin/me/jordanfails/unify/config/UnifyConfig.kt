@@ -30,6 +30,8 @@ object UnifyConfig {
         val buttonNameFont      = ConfigValue("menus.button-name-font", "", config)
         val loreFont            = ConfigValue("menus.lore-font", "", config)
         val smallCapsMinVersion = ConfigValue("menus.small-caps-min-version", "1.16", config)
+        val packArrowLeft       = ConfigValue("menus.page-arrows.pack-left", "", config)
+        val packArrowRight      = ConfigValue("menus.page-arrows.pack-right", "", config)
     }
 
     /** Read once at startup; changing these needs a restart. */

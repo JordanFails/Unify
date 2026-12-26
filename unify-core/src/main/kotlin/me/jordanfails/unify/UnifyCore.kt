@@ -13,6 +13,7 @@ import me.jordanfails.unify.hologram.HologramViews
 import me.jordanfails.unify.utils.Tasks
 import me.jordanfails.unify.menu.anvil.AnvilListener
 import me.jordanfails.unify.menu.listener.ButtonListeners
+import me.jordanfails.unify.menu.listener.ResourcePackTracker
 import me.jordanfails.unify.menu.menus.listener.SelectItemListeners
 import me.jordanfails.unify.screen.listener.ScreenListeners
 import me.jordanfails.unify.nametag.NametagHandler
@@ -156,6 +157,7 @@ class UnifyCore : JavaPlugin() {
             ButtonListeners,
             AnvilListener,
             ScreenListeners,
+            ResourcePackTracker,
         ).forEach { listener -> this.server.pluginManager.registerEvents(listener, this) }
     }
 

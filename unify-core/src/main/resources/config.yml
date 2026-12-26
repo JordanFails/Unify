@@ -39,6 +39,11 @@ menus:
   lore-font: ""
   # Small caps are skipped on servers older than this, where clients draw them with an oversized font.
   small-caps-min-version: "1.16"
+  # Page button arrows from the server's resource pack, shown only to players who loaded it.
+  # Leave empty on servers whose pack has no arrows. MineOrigins: "&f\uE380" and "&f\uE381".
+  page-arrows:
+    pack-left: ""
+    pack-right: ""
 
 scoreboard:
   # Unify has no built-in sidebar; this only paces boards that plugins provide.
